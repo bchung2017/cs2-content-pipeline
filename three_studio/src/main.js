@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { buildShot as rouseFire } from './rouse_fire.js';
 import { buildShot as barrelStacks } from './barrel_stacks.js';
+import { buildShot as film } from './film.js';
 
-const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks };
+const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film };
 const params = new URLSearchParams(location.search);
 
 const W = 1080, H = 1920;
