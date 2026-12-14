@@ -36,11 +36,17 @@ function wellExtras(scene, camera) {
     o.color.setRGB(0.78, 0.78, 0.8);
   });
 
-  // Barrels: two in three seconds while pumping, then a stack that grows as fast as they can be brought in.
-  const COUNT = 62;
-  const barrels = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.45, 1.15, 8),
-    new THREE.MeshLambertMaterial({ color: 0x8a5a2c, flatShading: true }), COUNT);
+  // Barrels, lying on their sides in a pile three deep: two in the pumping years, then as fast as they can be rolled in.
+  const slots = [];
+  for (let row = 0; row < 6; row++) for (let deep = 0; deep < 3; deep++) for (let i = 0; i < 6 - row; i++) {
+    slots.push([3.0 + (i + row * 0.5) * 0.92, 0.45 + row * 0.8, 4.2 + deep * 1.25]);
+  }
+  const COUNT = slots.length;
+  const barrels = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.45, 1.15, 10),
+    new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), COUNT);
   barrels.frustumCulled = false;
+  const tone = new THREE.Color();
+  for (let k = 0; k < COUNT; k++) barrels.setColorAt(k, tone.setHex(0x8a5a2c).multiplyScalar(0.7 + 0.6 * rand()));
   scene.add(barrels);
   const arrive = (k) => (k === 0 ? -1 : k === 1 ? 1.4 : GUSH + 0.7 + 3.0 * Math.pow((k - 2) / (COUNT - 3), 0.8));
   const dummy = new THREE.Object3D();
@@ -48,8 +54,9 @@ function wellExtras(scene, camera) {
     for (let k = 0; k < COUNT; k++) {
       const s = clamp01((t - (arrive(k) - 0.6)) / 0.6);
       const e = 1 - Math.pow(1 - s, 3);
-      dummy.position.set(3.4 + (k % 5) * 0.95 + (1 - e) * 13, 0.575 + Math.floor(k / 15) * 1.15 + (1 - e) * 3.5, 4.6 + (Math.floor(k / 5) % 3) * 0.95);
-      dummy.rotation.z = (1 - e) * 2.5;
+      const [x, y, z] = slots[k];
+      dummy.position.set(x + (1 - e) * 13, y + (1 - e) * 2, z);
+      dummy.rotation.set(Math.PI / 2, (1 - e) * 14, 0);   // on its side, end towards the camera, rolling in
       dummy.scale.setScalar(s > 0 ? 1 : 0);
       dummy.updateMatrix();
       barrels.setMatrixAt(k, dummy.matrix);
@@ -60,7 +67,7 @@ function wellExtras(scene, camera) {
   const rate = label(scene, '20 a day', 0.5, 140);
 
   // People: standing until it ignites, then running away from the well and towards the camera.
-  const cloth = new THREE.MeshLambertMaterial({ color: 0x1c1712, flatShading: true });
+  const cloth = new THREE.MeshLambertMaterial({ color: 0x3a3026, flatShading: true });
   const people = [[-5.2, 6.5], [-3.4, 8.2], [1.2, 9], [-7, 4.5], [-1, 6.8], [-9, 8.8], [2.2, 11], [-13, 5.5]].map(([x, z], i) => {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.15, 0.3), cloth);
@@ -68,6 +75,7 @@ function wellExtras(scene, camera) {
     const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), cloth);
     head.position.y = 1.4;
     g.add(body, head);
+    g.scale.setScalar(1.35);
     scene.add(g);
     const len = Math.hypot(x, z + 8);
     return { g, x, z, dx: x / len, dz: (z + 8) / len, delay: 0.12 + i * 0.04, face: rand() * 3 };
@@ -94,7 +102,7 @@ function wellExtras(scene, camera) {
 
     for (const p of people) {
       const r = u - p.delay;
-      const d = r > 0 ? 9 * (r - (1 - Math.exp(-3 * r)) / 3) : 0;
+      const d = r > 0 ? 14 * (r - (1 - Math.exp(-3 * r)) / 3) : 0;
       p.g.position.set(p.x + p.dx * d, r > 0 ? 0.18 * Math.abs(Math.sin(r * 16)) : 0, p.z + p.dz * d);
       p.g.rotation.set(r > 0 ? 0.35 : 0, r > 0 ? Math.atan2(p.dx, p.dz) : p.face, 0);
     }
@@ -123,7 +131,7 @@ function wellExtras(scene, camera) {
 
 export function buildShot(aspect) {
   const a = barrelStacks(aspect);
-  const b = well(aspect, { gush: GUSH, gasStart: GAS, ignite: IGNITE, figures: false });
+  const b = well(aspect, { gush: GUSH, gasStart: GAS, ignite: IGNITE, figures: false, flash: false });
   const extras = wellExtras(b.scene, b.camera);
   const film = {
     scene: a.scene, camera: a.camera, fps: FPS, duration: DURATION,
