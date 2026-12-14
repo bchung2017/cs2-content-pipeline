@@ -27,8 +27,9 @@ function words(text) {
   return out;
 }
 
-export function drawCaptions(ctx, T, W, H) {
-  for (const [a, b, text, accent = '#ffd23f'] of CAPTIONS) {
+// list and y (height on screen, 0 top to 1 bottom) default to the 15 s film's.
+export function drawCaptions(ctx, T, W, H, list = CAPTIONS, y = 0.6) {
+  for (const [a, b, text, accent = '#ffd23f'] of list) {
     if (T < a || T > b) continue;
     const tin = clamp01((T - a) / IN), tout = clamp01((T - (b - OUT)) / OUT);
     const back = 1 + 2.2 * Math.pow(tin - 1, 3) + 1.2 * Math.pow(tin - 1, 2);   // eases in with a small overshoot
@@ -55,7 +56,7 @@ export function drawCaptions(ctx, T, W, H) {
     }
 
     ctx.save();
-    ctx.translate(W / 2, H * 0.6 + (1 - tin) * 26 - tout * 10);
+    ctx.translate(W / 2, H * y + (1 - tin) * 26 - tout * 10);
     ctx.scale((0.86 + 0.14 * back) * (1 - 0.06 * tout), (0.86 + 0.14 * back) * (1 - 0.06 * tout));
     ctx.globalAlpha = Math.min(1, tin * 1.6) * (1 - tout);
     ctx.textAlign = 'center';
