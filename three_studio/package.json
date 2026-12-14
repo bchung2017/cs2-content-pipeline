@@ -1,0 +1,12 @@
+{
+  "name": "three-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "preview": "node server.mjs",
+    "render": "node render.cjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}
