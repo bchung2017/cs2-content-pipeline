@@ -5,10 +5,9 @@ import * as THREE from 'three';
 
 export const FPS = 30;
 export const DURATION = 5.0;
-const IGNITE = 1.8;
 const G = 9.8;
 
-function rng(seed) {
+export function rng(seed) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -30,7 +29,7 @@ function beam(a, b, thick, material) {
 }
 
 // Icosahedron whose faces each carry their own shade, so an unlit material still shows its facets.
-function facetedBlob(rand, detail = 0) {
+export function facetedBlob(rand, detail = 0) {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const n = g.attributes.position.count;
   const c = new Float32Array(n * 3);
@@ -43,7 +42,7 @@ function facetedBlob(rand, detail = 0) {
 }
 
 // A set of blobs drawn in one call. place(i, t, out) fills out.pos, out.scale (0 hides it) and out.color.
-function blobSet(scene, count, geometry, place, opts = {}) {
+export function blobSet(scene, count, geometry, place, opts = {}) {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, ...opts });
   const mesh = new THREE.InstancedMesh(geometry, mat, count);
   mesh.frustumCulled = false;
@@ -147,7 +146,7 @@ function derrick() {
   return group;
 }
 
-function yard(rand) {
+function yard(rand, figures) {
   const group = new THREE.Group();
   const plank = new THREE.MeshLambertMaterial({ color: 0x5d4329, flatShading: true });
   const dark = new THREE.MeshLambertMaterial({ color: 0x33261a, flatShading: true });
@@ -165,7 +164,7 @@ function yard(rand) {
     group.add(tank);
   }
   const cloth = new THREE.MeshLambertMaterial({ color: 0x1c1712, flatShading: true });
-  for (const [x, z] of [[-5.2, 6.5], [-3.4, 8.2], [4.6, 7.4], [6.3, 5.2], [9.4, 8.8], [-13, 5.5]]) {
+  if (figures) for (const [x, z] of [[-5.2, 6.5], [-3.4, 8.2], [4.6, 7.4], [6.3, 5.2], [9.4, 8.8], [-13, 5.5]]) {
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.15, 0.3), cloth);
     body.position.set(x, 0.6, z);
     body.rotation.y = rand() * 3;
@@ -176,13 +175,15 @@ function yard(rand) {
   return group;
 }
 
-export function buildShot(aspect) {
+// gush: when the well starts flowing (default: already flowing). gasStart: when gas starts to spread.
+export function buildShot(aspect, opts = {}) {
+  const { gush = -10, gasStart = 0, ignite: IGNITE = 1.8, figures = true } = opts;
   const rand = rng(1861);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, aspect, 0.5, 2000);
 
   const skyMesh = sky();
-  scene.add(skyMesh, ground(rand), hills(rand), derrick(), yard(rand));
+  scene.add(skyMesh, ground(rand), hills(rand), derrick(), yard(rand, figures));
   scene.add(new THREE.HemisphereLight(0x7a86c0, 0x3a2a1c, 2.6));
   const dusk = new THREE.DirectionalLight(0xff9a5a, 2.2);
   dusk.position.set(-60, 30, 40);
@@ -202,6 +203,7 @@ export function buildShot(aspect) {
   const updateOil = blobSet(scene, oil.length, blob, (i, t, o) => {
     const p = oil[i];
     const age = (t + p.phase) % 3.4;
+    if (t - age < gush) return;
     const y = 0.4 + p.vy * age - 0.5 * G * age * age;
     if (y < 0) return;
     o.pos.set(p.vx * age, y, p.vz * age);
@@ -215,8 +217,8 @@ export function buildShot(aspect) {
   // Gas spreading low over the ground before it finds a flame. Really invisible; drawn faintly so the cause reads.
   const gas = Array.from({ length: 16 }, () => ({ a: rand() * Math.PI * 2, reach: 5 + rand() * 11, y: 0.9 + rand() * 1.8, size: 1.6 + rand() * 1.8 }));
   const updateGas = blobSet(scene, gas.length, blobFine, (i, t, o) => {
-    if (t >= IGNITE) return;
-    const p = gas[i], k = t / IGNITE;
+    if (t >= IGNITE || t < gasStart) return;
+    const p = gas[i], k = (t - gasStart) / (IGNITE - gasStart);
     const r = 2 + p.reach * Math.sqrt(k);
     o.pos.set(Math.cos(p.a) * r, p.y, Math.sin(p.a) * r * 0.7);
     o.scale = p.size * (0.5 + k);
@@ -224,9 +226,9 @@ export function buildShot(aspect) {
   }, { transparent: true, opacity: 0.1, depthWrite: false });
 
   // The explosion: blobs thrown outward from the well, cooling from white to red and ending as the smoke canopy.
-  const ball = Array.from({ length: 80 }, () => {
+  const ball = Array.from({ length: 170 }, () => {
     const a = rand() * Math.PI * 2, e = Math.acos(rand() * 1.15 - 0.15);
-    return { dx: Math.sin(e) * Math.cos(a), dy: Math.cos(e), dz: Math.sin(e) * Math.sin(a), reach: 4.5 + rand() * 7.5, size: 1.5 + rand() * 1.9, cool: 1.5 + rand() * 1.3, spin: rand() * 6 };
+    return { dx: Math.sin(e) * Math.cos(a), dy: Math.cos(e), dz: Math.sin(e) * Math.sin(a), reach: 4.5 + rand() * 7.5, size: 0.8 + rand() * 1.1, cool: 1.5 + rand() * 1.3, spin: rand() * 6 };
   });
   const updateBall = blobSet(scene, ball.length, blobFine, (i, t, o) => {
     const u = t - IGNITE;
@@ -275,7 +277,7 @@ export function buildShot(aspect) {
     o.color.setRGB(p.shade + lit * 0.9, p.shade + lit * 0.3, p.shade + lit * 0.04);
   });
 
-  const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1),
+  const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3),
     new THREE.MeshBasicMaterial({ color: 0xfff2c4, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   flash.position.set(0, 6, 0);
   scene.add(flash);
@@ -288,7 +290,7 @@ export function buildShot(aspect) {
     const flicker = 1 + 0.13 * Math.sin(u * 37) + 0.08 * Math.sin(u * 61 + 1.3);
     fireLight.intensity = u < 0 ? 0 : 420 * (1 + 2.5 * Math.exp(-u * 5)) * flicker;
     skyMesh.material.uniforms.glow.value = u < 0 ? 0 : 0.35 + 0.65 * Math.exp(-u * 4);
-    flash.material.opacity = u < 0 ? 0 : 0.95 * clamp01(1 - u / 0.2);
+    flash.material.opacity = u < 0 ? 0 : 0.95 * clamp01(1 - u / 0.14);
     flash.scale.setScalar(u < 0 ? 0.001 : 3 + 60 * u);
 
     const push = smooth(t / DURATION);

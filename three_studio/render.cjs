@@ -1,5 +1,5 @@
 // Renders the shot to out/rouse_fire.mp4: steps the page one frame at a time in headless Chromium and pipes the
-// frames to ffmpeg.   node render.cjs [--shot rouse_fire|barrel_stacks] [--out out/<shot>.mp4] [--stills 20,54,60,90,149]
+// frames to ffmpeg.   node render.cjs [--shot film|rouse_fire|barrel_stacks] [--out out/<shot>.mp4] [--stills 20,54,60,90,149]
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,8 +14,9 @@ const stills = arg('--stills', '').split(',').filter(Boolean).map(Number);
   const { serve } = await import('./server.mjs');
   const server = await serve(0);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  // The flags let WebGL run in software on a machine with no GPU; with a GPU they are harmless.
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  // Default: software WebGL, which works on a machine with no GPU. --gpu leaves the choice to the browser.
+  const args = process.argv.includes('--gpu') ? ['--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+  const browser = await chromium.launch({ args });
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => { console.error('page error:', e.message); process.exitCode = 1; });
   page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });

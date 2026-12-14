@@ -70,7 +70,7 @@ function stack(scene, nx, ny, nz, x) {
   };
 }
 
-function label(scene, text, cy) {
+export function label(scene, text, cy, px = 170) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024; canvas.height = 256;
   const ctx = canvas.getContext('2d');
@@ -85,7 +85,7 @@ function label(scene, text, cy) {
     if (s === shown) return;
     shown = s;
     ctx.clearRect(0, 0, 1024, 256);
-    ctx.font = 'bold 170px sans-serif';
+    ctx.font = `bold ${px}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 22; ctx.lineJoin = 'round'; ctx.strokeStyle = '#14101c';
     ctx.strokeText(s, 512, 136);
