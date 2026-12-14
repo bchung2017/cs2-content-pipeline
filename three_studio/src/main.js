@@ -1,7 +1,11 @@
 // Opens as a looping preview in a browser. With ?capture in the URL nothing plays on its own:
 // render.cjs calls window.frameJpeg(i) for each frame.
 import * as THREE from 'three';
-import { buildShot } from './rouse_fire.js';
+import { buildShot as rouseFire } from './rouse_fire.js';
+import { buildShot as barrelStacks } from './barrel_stacks.js';
+
+const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks };
+const params = new URLSearchParams(location.search);
 
 const W = 1080, H = 1920;
 const canvas = document.getElementById('c');
@@ -9,7 +13,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDraw
 renderer.setPixelRatio(1);
 renderer.setSize(W, H, false);
 
-const shot = buildShot(W / H);
+const shot = (SHOTS[params.get('shot')] || rouseFire)(W / H);
 window.SHOT = { fps: shot.fps, frames: Math.round(shot.duration * shot.fps), width: W, height: H };
 window.renderFrame = (i) => {
   shot.update(i / shot.fps);
@@ -20,7 +24,7 @@ window.frameJpeg = (i, quality = 0.95) => {
   return canvas.toDataURL('image/jpeg', quality).split(',')[1];
 };
 
-if (new URLSearchParams(location.search).has('capture')) {
+if (params.has('capture')) {
   document.body.classList.add('capture');
 } else {
   const t0 = performance.now();
