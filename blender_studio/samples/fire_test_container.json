@@ -1,0 +1,73 @@
+{
+ "blender": "5.2.5 LTS",
+ "vdb_dir": "(128-division Mantaflow bake from mantaflow_bake_test.py)",
+ "sequence_files": 100,
+ "grids": [
+  "color_b",
+  "color_g",
+  "color_r",
+  "density",
+  "flame",
+  "shadow",
+  "temperature",
+  "velocity"
+ ],
+ "density_grid": "density",
+ "flame_grid": "flame",
+ "frames": [
+  80,
+  81,
+  82
+ ],
+ "resolution": [
+  1080,
+  1920
+ ],
+ "engines": {
+  "EEVEE": {
+   "error": "Blender exited with code -6 before writing a result (EEVEE needs a GPU; on a CPU-only machine it aborts)"
+  },
+  "CYCLES": {
+   "frames": [
+    {
+     "frame": 80,
+     "seconds": 73.86,
+     "size": [
+      1080,
+      1920
+     ],
+     "mean": 0.1374005824327469,
+     "max": 1.0,
+     "std": 0.15336823463439941
+    },
+    {
+     "frame": 81,
+     "seconds": 74.23,
+     "size": [
+      1080,
+      1920
+     ],
+     "mean": 0.13633383810520172,
+     "max": 1.0,
+     "std": 0.15270069241523743
+    },
+    {
+     "frame": 82,
+     "seconds": 73.09,
+     "size": [
+      1080,
+      1920
+     ],
+     "mean": 0.13576723635196686,
+     "max": 1.0,
+     "std": 0.1527661234140396
+    }
+   ],
+   "device": "CPU",
+   "samples": 64,
+   "first_frame_seconds": 73.86,
+   "seconds_per_frame": 73.66,
+   "hours_for_60s_video": 36.83
+  }
+ }
+}
