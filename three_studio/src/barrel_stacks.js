@@ -85,7 +85,11 @@ export function label(scene, text, cy, px = 170) {
     if (s === shown) return;
     shown = s;
     ctx.clearRect(0, 0, 1024, 256);
-    ctx.font = `bold ${px}px sans-serif`;
+    let size = px;
+    ctx.font = `700 ${size}px Montserrat, sans-serif`;
+    const wide = ctx.measureText(s).width;
+    if (wide > 940) size *= 940 / wide;
+    ctx.font = `700 ${size}px Montserrat, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 22; ctx.lineJoin = 'round'; ctx.strokeStyle = '#14101c';
     ctx.strokeText(s, 512, 136);

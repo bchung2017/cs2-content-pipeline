@@ -14,11 +14,37 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDraw
 renderer.setPixelRatio(1);
 renderer.setSize(W, H, false);
 
+// Fonts first: the shots draw their labels as they are built.
+await Promise.all([700, 900].map(async (weight) => {
+  const url = `url(./node_modules/@fontsource/montserrat/files/montserrat-latin-${weight}-normal.woff2)`;
+  document.fonts.add(await new FontFace('Montserrat', url, { weight: String(weight) }).load());
+}));
+
 const shot = (SHOTS[params.get('shot')] || rouseFire)(W / H);
 window.SHOT = { fps: shot.fps, frames: Math.round(shot.duration * shot.fps), width: W, height: H };
+// Captions and other flat graphics: a shot may draw them on a 2D canvas that is laid over the picture.
+const hud = document.createElement('canvas');
+hud.width = W; hud.height = H;
+const hudCtx = hud.getContext('2d');
+const hudTexture = new THREE.CanvasTexture(hud);
+hudTexture.colorSpace = THREE.SRGBColorSpace;
+const hudScene = new THREE.Scene();
+hudScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
+  new THREE.MeshBasicMaterial({ map: hudTexture, transparent: true, depthTest: false })));
+const hudCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+renderer.autoClear = false;
+
 window.renderFrame = (i) => {
-  shot.update(i / shot.fps);
+  const t = i / shot.fps;
+  shot.update(t);
+  renderer.clear();
   renderer.render(shot.scene, shot.camera);
+  if (shot.overlay) {
+    hudCtx.clearRect(0, 0, W, H);
+    shot.overlay(hudCtx, t, W, H);
+    hudTexture.needsUpdate = true;
+    renderer.render(hudScene, hudCamera);
+  }
 };
 window.frameJpeg = (i, quality = 0.95) => {
   window.renderFrame(i);
