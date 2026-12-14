@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { buildShot as rouseFire } from './rouse_fire.js';
 import { buildShot as barrelStacks } from './barrel_stacks.js';
 import { buildShot as film } from './film.js';
+import { buildShot as drama } from './drama.js';
 
-const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film };
+const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama };
 const params = new URLSearchParams(location.search);
 
 const W = 1080, H = 1920;
@@ -20,7 +21,7 @@ await Promise.all([700, 900].map(async (weight) => {
   document.fonts.add(await new FontFace('Montserrat', url, { weight: String(weight) }).load());
 }));
 
-const shot = (SHOTS[params.get('shot')] || rouseFire)(W / H);
+const shot = await (SHOTS[params.get('shot')] || rouseFire)(W / H);   // drama loads its figures first
 window.SHOT = { fps: shot.fps, frames: Math.round(shot.duration * shot.fps), width: W, height: H };
 // Captions and other flat graphics: a shot may draw them on a 2D canvas that is laid over the picture.
 const hud = document.createElement('canvas');
