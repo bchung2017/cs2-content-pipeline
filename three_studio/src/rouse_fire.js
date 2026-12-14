@@ -177,7 +177,7 @@ function yard(rand, figures) {
 
 // gush: when the well starts flowing (default: already flowing). gasStart: when gas starts to spread.
 export function buildShot(aspect, opts = {}) {
-  const { gush = -10, gasStart = 0, ignite: IGNITE = 1.8, figures = true } = opts;
+  const { gush = -10, gasStart = 0, ignite: IGNITE = 1.8, figures = true, flash: flashOn = true } = opts;
   const rand = rng(1861);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, aspect, 0.5, 2000);
@@ -290,7 +290,7 @@ export function buildShot(aspect, opts = {}) {
     const flicker = 1 + 0.13 * Math.sin(u * 37) + 0.08 * Math.sin(u * 61 + 1.3);
     fireLight.intensity = u < 0 ? 0 : 420 * (1 + 2.5 * Math.exp(-u * 5)) * flicker;
     skyMesh.material.uniforms.glow.value = u < 0 ? 0 : 0.35 + 0.65 * Math.exp(-u * 4);
-    flash.material.opacity = u < 0 ? 0 : 0.95 * clamp01(1 - u / 0.14);
+    flash.material.opacity = u < 0 || !flashOn ? 0 : 0.95 * clamp01(1 - u / 0.14);
     flash.scale.setScalar(u < 0 ? 0.001 : 3 + 60 * u);
 
     const push = smooth(t / DURATION);
