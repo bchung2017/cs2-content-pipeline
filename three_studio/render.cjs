@@ -1,12 +1,13 @@
 // Renders the shot to out/rouse_fire.mp4: steps the page one frame at a time in headless Chromium and pipes the
-// frames to ffmpeg.   node render.cjs [--out out/rouse_fire.mp4] [--stills 20,54,60,90,149]
+// frames to ffmpeg.   node render.cjs [--shot rouse_fire|barrel_stacks] [--out out/<shot>.mp4] [--stills 20,54,60,90,149]
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
-const out = path.resolve(arg('--out', path.join(__dirname, 'out', 'rouse_fire.mp4')));
+const name = arg('--shot', 'rouse_fire');
+const out = path.resolve(arg('--out', path.join(__dirname, 'out', `${name}.mp4`)));
 const stills = arg('--stills', '').split(',').filter(Boolean).map(Number);
 
 (async () => {
@@ -18,7 +19,7 @@ const stills = arg('--stills', '').split(',').filter(Boolean).map(Number);
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => { console.error('page error:', e.message); process.exitCode = 1; });
   page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
-  await page.goto(`http://127.0.0.1:${server.address().port}/?capture`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?capture&shot=${name}`);
   await page.waitForFunction('window.READY === true', null, { timeout: 30000 });
   const shot = await page.evaluate('window.SHOT');
   const gpu = await page.evaluate(() => {
@@ -34,7 +35,7 @@ const stills = arg('--stills', '').split(',').filter(Boolean).map(Number);
   const t0 = Date.now();
   for (let i = 0; i < shot.frames; i++) {
     const jpeg = Buffer.from(await page.evaluate((n) => window.frameJpeg(n), i), 'base64');
-    if (stills.includes(i)) fs.writeFileSync(path.join(path.dirname(out), `still_${String(i).padStart(4, '0')}.jpg`), jpeg);
+    if (stills.includes(i)) fs.writeFileSync(path.join(path.dirname(out), `${name}_${String(i).padStart(4, '0')}.jpg`), jpeg);
     if (!ff.stdin.write(jpeg)) await new Promise((r) => ff.stdin.once('drain', r));
   }
   const secs = (Date.now() - t0) / 1000;
