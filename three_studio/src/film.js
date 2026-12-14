@@ -2,6 +2,7 @@
 // pumping at 20 barrels a day, the well starts to flow, gas spreads, it ignites, fade to black.
 import * as THREE from 'three';
 import { buildShot as barrelStacks, label } from './barrel_stacks.js';
+import { drawCaptions } from './captions.js';
 import { buildShot as well, blobSet, facetedBlob, rng } from './rouse_fire.js';
 
 export const FPS = 30;
@@ -134,7 +135,7 @@ export function buildShot(aspect) {
   const b = well(aspect, { gush: GUSH, gasStart: GAS, ignite: IGNITE, figures: false, flash: false });
   const extras = wellExtras(b.scene, b.camera);
   const film = {
-    scene: a.scene, camera: a.camera, fps: FPS, duration: DURATION,
+    scene: a.scene, camera: a.camera, fps: FPS, duration: DURATION, overlay: drawCaptions,
     update(T) {
       const first = T < CUT;
       if (first) a.update(T * 4 / CUT); else { b.update(T - CUT); extras(T - CUT); }
