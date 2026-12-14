@@ -6,8 +6,10 @@ import { buildShot as well, blobSet, facetedBlob, rng } from './rouse_fire.js';
 
 export const FPS = 30;
 export const DURATION = 15;
-const CUT = 4.0;                              // film time at which the well take starts
-const GUSH = 3.5, GAS = 6.5, IGNITE = 9.2;    // times within the well take
+// Timed to the narration: line 1 ends at 5.1 s, line 3 starts at 7.9 s, line 4 ends at 12.4 s, ignition at 13.0 s.
+const CUT = 5.3;                              // film time at which the well take starts
+const GUSH = 2.6, GAS = 5.6, IGNITE = 7.7;    // times within the well take
+const END = DURATION - CUT;
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -27,7 +29,7 @@ function wellExtras(scene, camera) {
   // Steam from the engine house stack, for as long as the engine runs.
   const puffs = blobSet(scene, 8, facetedBlob(rand, 0), (i, t, o) => {
     const age = (t + i * 0.2) % 1.6;
-    if (t - age > 3.2) return;
+    if (t - age > GUSH - 0.3) return;
     o.pos.set(-11.2 + 0.5 * age, 6.6 + 2.4 * age, -2.6);
     o.rot.set(i, age * 2, 0);
     o.scale = 0.3 + 0.8 * Math.sin(Math.PI * age / 1.6);
@@ -35,12 +37,12 @@ function wellExtras(scene, camera) {
   });
 
   // Barrels: two in three seconds while pumping, then a stack that grows as fast as they can be brought in.
-  const COUNT = 107;
+  const COUNT = 62;
   const barrels = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.45, 1.15, 8),
     new THREE.MeshLambertMaterial({ color: 0x8a5a2c, flatShading: true }), COUNT);
   barrels.frustumCulled = false;
   scene.add(barrels);
-  const arrive = (k) => (k === 0 ? -1 : k === 1 ? 1.9 : GUSH + 0.7 + 3.0 * Math.pow((k - 2) / (COUNT - 3), 0.8));
+  const arrive = (k) => (k === 0 ? -1 : k === 1 ? 1.4 : GUSH + 0.7 + 3.0 * Math.pow((k - 2) / (COUNT - 3), 0.8));
   const dummy = new THREE.Object3D();
   function placeBarrels(t) {
     for (let k = 0; k < COUNT; k++) {
@@ -86,7 +88,7 @@ function wellExtras(scene, camera) {
   const look = new THREE.Vector3();
   return (t) => {
     const u = t - IGNITE;
-    pivot.rotation.z = 0.2 * Math.sin(t * 5.5) * (1 - smooth((t - 2.9) / 0.5));
+    pivot.rotation.z = 0.2 * Math.sin(t * 5.5) * (1 - smooth((t - (GUSH - 0.6)) / 0.5));
     puffs(t);
     placeBarrels(t);
 
@@ -98,8 +100,9 @@ function wellExtras(scene, camera) {
     }
 
     // Camera: close on the pumping well, back a little for the gusher, back and up for the gas, then up to the fire.
-    const k1 = smooth((t - 3.0) / 1.6), k2 = smooth((t - 7.0) / 2.0), k3 = smooth(u / 1.4);
-    const rumble = t > 3.1 && t < 4.1 ? 0.18 * Math.pow(Math.sin(Math.PI * (t - 3.1)), 2) : 0;
+    const k1 = smooth((t - (GUSH - 0.5)) / 1.6), k2 = smooth((t - (GAS + 0.4)) / 1.6), k3 = smooth(u / 1.4);
+    const r0 = GUSH - 0.4;
+    const rumble = t > r0 && t < r0 + 1 ? 0.18 * Math.pow(Math.sin(Math.PI * (t - r0)), 2) : 0;
     const shake = rumble + (u > 0 ? 0.45 * Math.exp(-u * 3.5) : 0);
     const lx = -1.5 * (1 - k2);
     camera.position.set(lx + shake * Math.sin(t * 53), 2.4 + 1.6 * k2 + shake * Math.sin(t * 71 + 1), 40 + 6 * k1 + 12 * k2);
@@ -108,13 +111,13 @@ function wellExtras(scene, camera) {
 
     const flowing = t >= GUSH + 0.5;
     rate.setText(flowing ? '3,000 a day' : '20 a day');
-    rate.visible = t > 0.3 && t < 7.3;
+    rate.visible = t > 0.3 && t < GAS + 0.8;
     rate.position.set(lx, 15.5 + 3 * k1, 0);
     const h = camera.position.distanceTo(rate.position) * 0.06 * (flowing ? 1 + 0.5 * Math.exp(-(t - GUSH - 0.5) * 6) : 1);
     rate.scale.set(h * 4, h, 1);
 
     white.opacity = u > 0 ? 0.85 * clamp01(1 - u / 0.12) : 0;
-    black.opacity = smooth((t - 10.1) / 0.8);
+    black.opacity = smooth((t - (END - 0.85)) / 0.75);
   };
 }
 
@@ -126,7 +129,7 @@ export function buildShot(aspect) {
     scene: a.scene, camera: a.camera, fps: FPS, duration: DURATION,
     update(T) {
       const first = T < CUT;
-      if (first) a.update(T); else { b.update(T - CUT); extras(T - CUT); }
+      if (first) a.update(T * 4 / CUT); else { b.update(T - CUT); extras(T - CUT); }
       film.scene = first ? a.scene : b.scene;
       film.camera = first ? a.camera : b.camera;
     },
