@@ -1,0 +1,6 @@
+# title | hint. Loaded by `python -m factory.run seed`. Researched oldest first, one per run.
+Harwick mine disaster and the Carnegie Hero Fund | 1904, Pennsylvania; two men died attempting a rescue
+New London school explosion | 1937, Texas; odourless natural gas, odorant requirement afterwards
+Grover Shoe Factory boiler explosion | 1905, Brockton, Massachusetts; boiler inspection law and boiler code
+Death of lineman John Feeks | 1889, Manhattan; overhead electric wires ordered underground
+Elixir Sulfanilamide poisonings | 1937; led to the 1938 Food, Drug, and Cosmetic Act

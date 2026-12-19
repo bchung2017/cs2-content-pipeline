@@ -1,0 +1,39 @@
+# Render blueprint. Both services build the same image from whatitcost/.
+# Set DATABASE_URL to a session-mode Postgres URL (Supabase Session pooler, port 5432); tables live in DB_SCHEMA.
+envVarGroups:
+  - name: whatitcost
+    envVars:
+      - key: DB_SCHEMA
+        value: whatitcost
+      - key: DATABASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: MONTHLY_CAP_USD
+        value: "20"
+      - key: MAX_SEARCHES
+        value: "8"
+      - key: MAX_FETCHES
+        value: "10"
+
+services:
+  - type: cron
+    name: whatitcost-research
+    runtime: docker
+    rootDir: whatitcost
+    dockerfilePath: ./Dockerfile
+    schedule: "17 15 * * 1"        # Mondays 15:17 UTC, one lead per run
+    dockerCommand: python -m factory.run
+    envVars:
+      - fromGroup: whatitcost
+
+  - type: web
+    name: whatitcost-review
+    runtime: docker
+    rootDir: whatitcost
+    dockerfilePath: ./Dockerfile
+    plan: free
+    envVars:
+      - fromGroup: whatitcost
+      - key: REVIEW_PASSWORD
+        generateValue: true
