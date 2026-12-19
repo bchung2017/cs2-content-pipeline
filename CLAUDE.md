@@ -58,3 +58,25 @@ intake folder by hand.
 Every script sentence must cite an event ID from the timeline; the verifier
 rejects uncited sentences. Feed the model callout names and derived facts, not
 raw coordinates. 80–100 words, two or three causal beats.
+
+## three_studio (history videos, separate from the CS2 pipeline)
+
+Low-poly three.js films rendered headlessly (`node render.cjs --shot <name>`), narrated through ElevenLabs.
+The 15 s film (`src/film.js`, sample in `three_studio/samples/`) is published and final; don't change it.
+
+Rules set by the operator:
+
+- Merge to main after every commit (deploy skill, `DEPLOY_VERIFY=".venv/bin/python -m pytest -q"`, never pipe its output).
+- Infographic style only: machines, cross-sections, counts, charts, maps, objects. No rigged human figures;
+  the drama cut (`src/drama.js`, `src/actor.js`) was rejected for that and is kept only as a code pattern.
+- No on-screen stand-ins for text (dashes for handwriting read as fake). Show real words or show nothing.
+- Captions sit at 68% of frame height; keep every shot's subject above that line.
+- Lock the script before generating narration. Scripts live in `three_studio/scripts/` with their sources and
+  single-source flags; state only what a source there supports.
+- Check renders with a few contact sheets, not frame by frame. No multi-agent research workflows unless asked.
+- Only final videos go in `three_studio/samples/`; everything else stays in the git-ignored `out/`.
+- Don't mention how the videos are made in titles or descriptions.
+
+Narration: `drama_audio.py` is the pattern (per-line TTS with word timings -> `src/*_timeline.json` -> cuts and
+captions). Voice ID is in that file. The ElevenLabs key is injected by the environment's network proxy for
+api.elevenlabs.io; there is no env var and none should be added.
