@@ -1,9 +1,27 @@
-// Set dressing for the long Rouse film: cheap scenery noise (rocks, grass, trees, birds, smoke, clouds, barrels).
-// All pure functions of film time.
+// Set dressing for the long Rouse film: static white figures and cheap scenery noise (rocks, grass, trees, birds,
+// smoke, clouds, barrels). All pure functions of film time.
 import * as THREE from 'three';
+import { actor } from './actor.js';
 import { blobSet, facetedBlob, rng } from './rouse_fire.js';
 
 export const flat = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+export const WHITE = new THREE.MeshLambertMaterial({ color: 0xf2efe8, flatShading: true });
+
+// Static white figures: each is posed once, here, and never moves. Spec: { at: [x, z], y, turn, clip, t, scale, hat },
+// with optional from and to (film times it is shown between). Returns update(T, show = true), which only shows or hides.
+export function statues(gltf, scene, specs) {
+  const list = specs.map((s) => {
+    const a = actor(gltf, scene, { hat: s.hat ?? 0.1, material: WHITE });
+    a.root.scale.setScalar(s.scale || 1);
+    a.at(s.at[0], s.y || 0, s.at[1], s.turn || 0).pose(s.clip || 'Idle_Loop', s.t || 0);
+    return { s, a };
+  });
+  const update = (T, show = true) => {
+    for (const { s, a } of list) a.root.visible = show && (s.from === undefined || T >= s.from) && (s.to === undefined || T < s.to);
+  };
+  update.list = list;
+  return update;
+}
 
 // Instanced copies of one shape. place(rand) returns [x, y, z, scale] or null to skip.
 export function scatter(scene, geometry, material, count, place, seed = 1) {

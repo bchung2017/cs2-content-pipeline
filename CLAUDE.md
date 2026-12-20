@@ -67,15 +67,17 @@ The 15 s film (`src/film.js`, sample in `three_studio/samples/`) is published an
 Rules set by the operator:
 
 - Merge to main after every commit (deploy skill, `DEPLOY_VERIFY=".venv/bin/python -m pytest -q"`, never pipe its output).
-- Infographic style: machines, cross-sections, counts, charts, maps, objects. 3D renders only objects, graphs,
-  displays, machines, geography, environment and goods: anything mechanical or static. No people or other organic
-  motion in 3D (the white figures in `src/long_kit.js` were cut for clipping; costumed characters got `src/drama.js`
-  rejected). Where the script would benefit from human motion, use 2D figures; until a 2D style is approved, show
-  objects and cuts instead.
+- Infographic style: machines, cross-sections, counts, charts, maps, objects. 3D renders objects, graphs, displays,
+  machines, geography, environment and goods. People in 3D are static only: white figures posed once and never moved
+  (`statues()` in `src/long_kit.js`); no organic motion in 3D (animated figures were cut for clipping; costumed
+  characters got `src/drama.js` rejected). Human motion goes in 2D interactions (`src/rouse_2d.js`, figures from
+  `src/stick2d.js`): full-frame clips of characters talking and acting out the narration.
+- One 3D environment at most 15 s at a stretch; then cut to another environment that fits the topic, or else to a 2D
+  interaction showing what happened there. Mix them: never two 2D interactions in a row (`rouse_long.js` checks both).
 - Derricks are always the derrick model (`derrick()` in `src/rouse_fire.js`), never cone stand-ins; it is heavier, so
   draw fewer of them rather than substitute.
-- 3D camera: sweeping low wide-angle moves, like a drone flying in and out; keep it exciting and dynamic
-  (`DRONE` in `src/rouse_long.js`). Interiors and text close-ups move less so they stay readable.
+- 3D camera: the sweeping low wide-angle drone move (`DRONE` in `src/rouse_long.js`) only now and then (every fourth
+  outdoor cut); constant drone moves are nauseating. Other shots use the plain lens and a slow push.
 - Keep it moving: no view held longer than about 5 s without action or a cut. Populate sets with cheap scenery noise
   (trees, rocks, grass, smoke, birds).
 - No on-screen stand-ins for text (dashes for handwriting read as fake). Show real words or show nothing.
