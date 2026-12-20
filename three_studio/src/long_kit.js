@@ -1,47 +1,9 @@
-// People and set dressing for the long Rouse film: white low-poly figures that repeat one simple gesture or walk a
-// path, and cheap scenery noise (rocks, grass, trees, birds, smoke, clouds, barrels). All pure functions of film time.
+// Set dressing for the long Rouse film: cheap scenery noise (rocks, grass, trees, birds, smoke, clouds, barrels).
+// All pure functions of film time.
 import * as THREE from 'three';
-import { actor } from './actor.js';
 import { blobSet, facetedBlob, rng } from './rouse_fire.js';
 
-const clamp01 = (x) => Math.min(1, Math.max(0, x));
-const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 export const flat = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
-export const WHITE = new THREE.MeshLambertMaterial({ color: 0xf2efe8, flatShading: true });
-
-// One figure, all white. scale: world units per metre.
-export function person(gltf, scene, { hat = 0.1, scale = 1 } = {}) {
-  const a = actor(gltf, scene, { hat, material: WHITE });
-  a.root.scale.setScalar(scale);
-  return a;
-}
-
-// A group of figures. Each spec is one of:
-//   { at: [x, z], turn, clip, phase }                       a gesture on the spot
-//   { path: [[x, z], [x, z]], speed, clip, phase }           walking back and forth along a line
-//   { pose: (T, a) => {} }                                    anything else, posed by hand
-// with optional y, hat, scale, from and to (film times it is shown between).
-export function crowd(gltf, scene, specs) {
-  const list = specs.map((s) => ({ s, a: person(gltf, scene, s) }));
-  const p = new THREE.Vector3();
-  const update = (T) => {
-    for (const { s, a } of list) {
-      a.root.visible = (s.from === undefined || T >= s.from) && (s.to === undefined || T < s.to);
-      if (!a.root.visible) continue;
-      const t = T + (s.phase || 0);
-      if (s.pose) s.pose(T, a);
-      else if (s.path) {
-        const [[x0, z0], [x1, z1]] = s.path, len = Math.hypot(x1 - x0, z1 - z0) || 1;
-        const k = ((t * (s.speed || 1.2)) / len) % 2, f = k < 1 ? k : 2 - k;
-        p.set(x0 + (x1 - x0) * f, 0, z0 + (z1 - z0) * f);
-        const back = k >= 1 ? Math.PI : 0;
-        a.at(p.x, s.y || 0, p.z, Math.atan2(x1 - x0, z1 - z0) + back).pose(s.clip || 'Walk_Loop', t);
-      } else a.at(s.at[0], s.y || 0, s.at[1], s.turn || 0).pose(s.clip || 'Idle_Loop', t);
-    }
-  };
-  update.list = list;
-  return update;
-}
 
 // Instanced copies of one shape. place(rand) returns [x, y, z, scale] or null to skip.
 export function scatter(scene, geometry, material, count, place, seed = 1) {
@@ -145,22 +107,5 @@ export function clouds(scene, count, { y = 120, span = 800, z = [-600, 100], see
       mesh.setMatrixAt(i, d.matrix);
     });
     mesh.instanceMatrix.needsUpdate = true;
-  };
-}
-
-// A barrel that rolls on its side from a to b over [t0, t1], then stays.
-export function roller(scene, a, b, t0, t1, color = 0x8a5a2c) {
-  const g = new THREE.Group(), spin = new THREE.Group();
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.1, 10), flat(color));
-  m.rotation.z = Math.PI / 2;
-  spin.add(m); g.add(spin); scene.add(g);
-  spin.position.y = 0.42;
-  g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-  return (T) => {
-    const k = smooth((T - t0) / (t1 - t0));
-    g.position.lerpVectors(a, b, k);
-    spin.rotation.x = (k * a.distanceTo(b)) / 0.42;
-    g.visible = T >= t0 - 0.01;
-    return g;
   };
 }
