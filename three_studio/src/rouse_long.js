@@ -308,8 +308,6 @@ function sectionSet(aspect, cue) {
       const bottom = -depth, top = d2 > 0.5 ? lerp(-31, 0.4, flowing) : d1 > 33 ? -31 : bottom;
       oil.visible = top > bottom + 0.1;
       oil.scale.y = Math.max(0.01, top - bottom); oil.position.y = (top + bottom) / 2;
-      const pumping = T > cue.pump && T < cue.deep[0];
-      lever.rotation.z = pumping ? 0.25 * Math.sin((T - cue.pump) * 3.2) : 0;
       updateBubbles(T); updateRiser(T); updateSpray(T); updateFog(T);
       depthTag.visible = key === 'drake' && T > cue.drill[1] - 0.3;
       depthTag.position.set(9, -DRAKE, 0.5);
@@ -458,7 +456,7 @@ function valleySet(aspect, cue) {
       street.visible = key === 'street' || key === 'street2';
       if (street.visible) {
         updateStreetSmoke(T);
-        wagons.forEach((w, k) => { const z = Z0 + 55 - (((T * 2.2 + w.phase) % 110)); w.g.position.set(roadX(z) + (k ? 1 : -1), 0, z); w.g.rotation.y = Math.PI; });
+        wagons.forEach((w, k) => { const z = Z0 + 55 - w.phase * 2; w.g.position.set(roadX(z) + (k ? 1 : -1), 0, z); w.g.rotation.y = Math.PI; });
       }
       big.forEach((t, i) => { t.visible = key === 'gushers' && u > 0.6 + i * 1.2; });
       const push = smooth(u / dur);
@@ -545,9 +543,9 @@ function hotelSet(aspect, cue) {
     const x = Math.cos(a) * 1.75, z = Math.sin(a) * 1.15;
     const yaw = Math.atan2(-x, -z);
     ch.position.set(x, 0, z); ch.rotation.y = yaw; room.add(ch);
-    return { ch, mat, x, z, yaw, kick: (rand() - 0.5) * 1.2, back: 0.6 + rand() * 0.8 };
+    return { ch, mat, x, z, yaw };
   });
-  const DIMICK = 3, DOOR = V(3.1, 0, -3.0);
+  const DIMICK = 3;
   const lit = new THREE.Color(0xffc46a), unlit = new THREE.Color(0x2a2030), wood = new THREE.Color(0x6a4426), burnt = new THREE.Color(0x140c08);
   const p = V();
   return {
@@ -560,13 +558,7 @@ function hotelSet(aspect, cue) {
       windowGlow.material.opacity = 0.8;
       posts.forEach((g2, i) => g2.material.opacity = 0.8 + 0.1 * Math.sin(T * 7 + i));
       light.intensity = 5 * f;
-      door.rotation.y = -1.4 * smooth((T - cue.workman) / 0.4);
-      night.material.color.setHex(T > cue.workman ? 0x6a7aa0 : 0x2a2440);
       chairs.forEach((c, i) => {
-        const go = i === DIMICK ? cue.dimick : cue.runs + i * 0.12;
-        const k = smooth((T - go) / 0.5);
-        c.ch.position.set(c.x * (1 + 0.2 * c.back * k), 0, c.z * (1 + 0.2 * c.back * k));
-        c.ch.rotation.y = c.yaw + c.kick * k;
         const scorch = key === 'chairs' && i !== DIMICK ? smooth((u - 1.2 - i * 0.15) / 0.8) : 0;
         c.mat.color.copy(wood).lerp(burnt, scorch);
       });
@@ -612,7 +604,7 @@ function wellSet(aspect, cue) {
     o.scale = p.size * (1 - age / 5);
     o.color.setRGB(1, 0.5 + 0.3 * Math.sin(age * 9 + p.sway), 0.1);
   });
-  // The wallet and the book of papers, thrown clear of the fire into the mud.
+  // The wallet and the book of papers, in the mud clear of the fire.
   const wallet = new THREE.Group();
   box(wallet, flat(0x3a2414), 0.5, 0.08, 0.32, -0.35, 0, 0);
   box(wallet, flat(0xd8ccb0), 0.42, 0.14, 0.56, 0.35, 0, 0.05);
@@ -636,10 +628,8 @@ function wellSet(aspect, cue) {
       boilerTag.visible = key === 'boiler' && u > 0.5;
       heightTag.visible = key === 'column' && u > 0.6;
       acreTag.visible = key === 'acre' && u > 0.8;
-      const land = clamp01((T - cue.wallet) / 0.9);
       wallet.visible = T > cue.wallet;
-      wallet.position.set(lerp(-2, 3.2, land), Math.max(0.12, 9 * Math.sin(Math.PI * land) * (1 - land) + 0.12), lerp(18, 30, land));
-      wallet.rotation.set(land * 9 * (1 - land), land * 2, land < 1 ? land * 6 : 0);
+      wallet.position.set(3.2, 0.12, 30); wallet.rotation.set(0, 2, 0);
       const push = smooth(u / dur);
       const shake = T > cue.ignite && T < cue.ignite + 2 ? 0.4 * Math.exp(-(T - cue.ignite) * 3) : 0;
       if (key === 'gusher') orbit(camera, V(0, 8, 0), lerp(56, 50, push), 0.1, 0.06, 0.3);
@@ -685,7 +675,7 @@ function afterSet(aspect, cue) {
   };
 }
 
-// ---- 7. The will: a sheet on a table, each bequest written as a line with its amount; a spoon and a cup of water.
+// ---- 7. The will: a sheet on a table, each bequest written as a line with its amount; a cup of water.
 function willSet(aspect, cue) {
   const scene = new THREE.Scene(), camera = view(aspect);
   scene.background = new THREE.Color(0x070504);
@@ -703,11 +693,6 @@ function willSet(aspect, cue) {
   sheet.rotation.x = -Math.PI / 2; sheet.position.set(0, 0.006, 0); scene.add(sheet);
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.2, 10), flat(0x8a8a90)); cup.position.set(0.52, 0.1, 0.45); scene.add(cup);
   const waterTop = new THREE.Mesh(new THREE.CircleGeometry(0.1, 10), basic(0x9ac4dc)); waterTop.rotation.x = -Math.PI / 2; waterTop.position.set(0.52, 0.18, 0.45); scene.add(waterTop);
-  const spoon = new THREE.Group();
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), flat(0xb8b8c0)); bowl.scale.set(1, 0.35, 1.4);
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.012, 0.3), flat(0xb8b8c0)); handle.position.z = 0.19;
-  spoon.add(bowl, handle); scene.add(spoon);
-  const drop = new THREE.Mesh(new THREE.IcosahedronGeometry(0.025, 0), basic(0xd6ecf8)); scene.add(drop);
   // The lines, in the order they are spoken. A struck line stays, crossed through, with its correction under it.
   const ROWS = [
     ['father', '$500 a year', 'to his father'],
@@ -749,14 +734,6 @@ function willSet(aspect, cue) {
     scene, camera,
     update(T, key, u, dur) {
       paint(T, key === 'nineteen' && u > 0.8);
-      // The spoon goes from the cup to the top of the page and back, again and again.
-      const sip = (T * 0.45) % 1, k = Math.sin(Math.PI * sip);
-      const p = V(0.52, 0.22, 0.45).lerp(V(0.3, 0.6, -1.6), k);
-      p.y += 0.15 * Math.sin(Math.PI * k);
-      spoon.position.copy(p); spoon.rotation.set(0, -0.8 + 0.4 * k, 0);
-      const fall = (sip - 0.95) * 2.2;
-      drop.visible = fall > 0 && fall < 0.1;
-      drop.position.copy(p).add(V(0, -4.9 * fall * fall, 0));
       lamp.intensity = 10 * (1 + 0.05 * Math.sin(T * 17));
       const push = smooth(u / dur);
       if (key === 'close' || key === 'nineteen') {
@@ -814,7 +791,7 @@ function shantySet(aspect, cue) {
       bk.visible = T > cue.priest + 1.0;
       if (key === 'carried') {
         orbit(camera, V(0.1, 0.9, -1.4), lerp(7.0, 6.2, push), 0.1, 0.14, 0.3);
-      } else if (key === 'spoon') {
+      } else if (key === 'cup') {
         orbit(camera, V(-0.3, 0.9, -1.4), lerp(5.6, 5.1, push), -0.2, 0.14, 0.3);
       } else if (key === 'doctor') {
         orbit(camera, V(0.25, 0.9, -1.5), lerp(7.2, 6.4, push), 0.05, 0.14, 0.3);
@@ -842,7 +819,7 @@ function yardSet(aspect, cue) {
   const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 4, 8), flat(0x2a2624)); stack.position.set(-8.2, 5, -3); scene.add(stack);
   const smoke = puffs(scene, [[-8.2, 7, -3]], { per: 10, rise: 1.6, size: 0.9, life: 5, shade: [0.55, 0.55, 0.58], drift: 0.9, seed: 111 });
   box(scene, dark, 6, 0.25, 0.25, -5, 1.6, -0.5);   // drive shaft from the engine house to the rig
-  // The hand pump: a post and a lever that rocks.
+  // The hand pump: a post and its lever.
   box(scene, dark, 0.25, 1.2, 0.25, 1.6, 0.6, 1.6);
   const lever = new THREE.Group(); lever.position.set(1.6, 1.2, 1.6); scene.add(lever);
   box(lever, plank, 2.6, 0.12, 0.12, 0.6, 0, 0);
@@ -862,8 +839,6 @@ function yardSet(aspect, cue) {
   return {
     scene, camera,
     update(T, key, u, dur) {
-      const k = 0.5 + 0.5 * Math.sin(T * 3.2);
-      lever.rotation.z = lerp(-0.28, 0.28, k);
       smoke(T); updateBirds(T); updateClouds(T);
       // Barrels fill the pile from the pump cue to the start of the rush.
       pile.count = Math.round(spots.length * clamp01((T - cue.pump) / (cue.full - cue.pump)));
@@ -1117,7 +1092,7 @@ export async function buildShot(aspect) {
     fires: at('And nobody wrote'),
   };
   const valley = valleySet(aspect, vCue);
-  const hotel = hotelSet(aspect, { workman: at('A workman runs in') + 0.2, runs: at('Everyone runs to see') + 0.2, dimick: at('Everyone but one', 'who') });
+  const hotel = hotelSet(aspect, {});
   const wCue = {
     gush: at('What they find') - 4, gas: at('A crowd gathers'), ignite: S[6], wallet: at('As he runs he pulls', 'throws'),
     out: at('It burns for three days', 'days') + 10,
@@ -1189,11 +1164,11 @@ export async function buildShot(aspect) {
     [cut('Of the eight men'), hotel, 'chairs'],
     [S[7], shanty, 'carried'],
     [cut('He asks for his will'), will, 'wide'],
-    [cut('He cannot hold a pen'), shanty, 'spoon'],
+    [cut('He cannot hold a pen'), shanty, 'cup'],
     [cut('And he dictates'), will, 'wide'],
-    [cut('Two friends owe him'), shanty, 'spoon'],
+    [cut('Two friends owe him'), shanty, 'cup'],
     [cut('Five hundred dollars to his hired'), will, 'wide'],
-    [cut('A few clauses later'), shanty, 'spoon'],
+    [cut('A few clauses later'), shanty, 'cup'],
     [cut('Half for the roads'), will, 'wide'],
     [cut('A doctor comes'), shanty, 'doctor'],
     [cut('A clergyman offers'), shanty, 'priest'],
