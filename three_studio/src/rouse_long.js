@@ -11,7 +11,7 @@ import { draw2d } from './rouse_2d.js';
 import { buildShot as well, blobSet, facetedBlob, rng, derrick } from './rouse_fire.js';
 import { buildShot as barrelStacks } from './barrel_stacks.js';
 import { loadFigures } from './actor.js';
-import { statues, scatter, GEO, forest, clutter, birds, puffs, clouds } from './long_kit.js';
+import { statues, claim, claimBox, clear, scatter, GEO, forest, clutter, birds, puffs, clouds } from './long_kit.js';
 
 export const FPS = 30;
 const CAPTION_Y = 0.68;   // every shot keeps its subject above this line
@@ -304,6 +304,7 @@ function sectionSet(aspect, cue, gltf) {
 
   forest(scene, 90, (r) => { const x = (r() - 0.5) * 160, z = -8 - r() * 90; return Math.abs(x) < 10 && z > -20 ? null : [x, z]; }, { size: [4, 9], seed: 59 });
   const surfaceGroup = new THREE.Group(); surfaceGroup.position.y = 0.4; scene.add(surfaceGroup);
+  claimBox(surfaceGroup, 0, -2.5, 2.6, 2.6); claimBox(surfaceGroup, -5.5, -3.5, 3.2, 2.6); claimBox(surfaceGroup, 2.4, 0.3, 4, 1.6);   // rig, shed, pump and tub
   clutter(surfaceGroup, (r) => [(r() - 0.5) * 120, -0.5 - r() * 40], { rocks: 40, tufts: 260, bushes: 20, scale: 1.4, seed: 60 });
   statues(gltf, surfaceGroup, [
     { at: [-3, -1.5], turn: 0.4, clip: 'Idle_Talking_Loop', t: 1.1, scale: 1.64 },
@@ -351,14 +352,17 @@ function valleySet(aspect, cue, gltf) {
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 40 - LEN / 2);
   scene.add(floor);
   // Ridges either side.
-  const ridge = flat(0x3e4a2c);
+  const ridge = flat(0x3e4a2c), ridges = [];
   for (const side of [-1, 1]) for (let z = 80; z > -LEN - 120; z -= 34) {
-    const h = 40 + rand() * 30;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(45 + rand() * 20, h, 5, 1), ridge);
+    const h = 40 + rand() * 30, r = 45 + rand() * 20;
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5, 1), ridge);
     m.position.set(side * (78 + rand() * 18), h / 2 - 4, z);
     m.rotation.y = rand() * 3;
     scene.add(m);
+    ridges.push([m.position.x, z, r, h]);
   }
+  // How high the ridges stand over a point of the floor, at most (the cones are five-sided; this is their round hull).
+  const ridgeY = (x, z) => Math.max(0, ...ridges.map(([cx, cz, r, h]) => h * (1 - Math.hypot(x - cx, z - cz) / r) - 4));
   // The creek as a ribbon; its colour runs dark from upstream when oil gets into it.
   const pts = [], idx = [], cols = [];
   for (let i = 0, z = 120; z >= -LEN - 200; z -= 4, i++) {
@@ -373,22 +377,46 @@ function valleySet(aspect, cue, gltf) {
   const creek = new THREE.Mesh(ribbon, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   scene.add(creek);
   const water = new THREE.Color(0x6e93ae), slick = new THREE.Color(0x15110e), cc = new THREE.Color();
-  // Spots along the valley floor: derricks in order of drilling, trees in the rest.
-  const spot = () => { const z = 40 - rand() * LEN, side = rand() < 0.5 ? -1 : 1; return V(creekX(z) + side * (5 + Math.pow(rand(), 1.6) * 48), 0, z); };
+  // Spots along the valley floor: derricks in order of drilling, trees in the rest. A derrick stands on open, level
+  // ground: clear of the creek, of the ridges and of every other derrick and its boiler.
+  const spot = (near = 5) => { const z = 40 - rand() * LEN, side = rand() < 0.5 ? -1 : 1; return V(creekX(z) + side * (near + Math.pow(rand(), 1.6) * 48), 0, z); };
   const N = 800, TREES = 900;
-  const wells = Array.from({ length: N }, spot).map((p, i) => ({ p, scale: 0.8 + rand() * 0.4 }));
-  wells.sort((a, b) => b.p.z - a.p.z + (rand() - 0.5) * 500);   // drilled roughly downstream from Drake's well
   // The derrick model, merged into one geometry and instanced. It is ~45 beams, so fewer are drawn than wells counted:
   // one per well up to 75, then one for roughly every three (shown(n) below).
   const rigModel = derrick(); rigModel.updateMatrixWorld(true);
   const derrickGeo = mergeGeometries(rigModel.children.map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld)));
   const DRAWN = 320, shown = (n) => n <= 75 ? n : 75 + ((n - 75) * (DRAWN - 75)) / (N - 75);
+  const RIG = 3.5, BOILER = 5.2;   // a derrick's footprint (its legs stand 3.3 out, turned 45 degrees) and how far off its boiler sits
+  const wells = [];
+  for (let tries = 0; wells.length < DRAWN && tries < 40000; tries++) {
+    const p = spot(8), scale = 0.8 + rand() * 0.4;
+    if (ridgeY(p.x, p.z) > 0 || ridgeY(p.x + BOILER * scale, p.z) > 0) continue;
+    if (!clear(scene, p.x, p.z, RIG * scale) || !clear(scene, p.x + BOILER * scale, p.z, 1.2 * scale)) continue;
+    if (Math.abs(p.x + BOILER * scale - creekX(p.z)) < 4) continue;
+    claim(scene, p.x, p.z, RIG * scale); claim(scene, p.x + BOILER * scale, p.z, 1.2 * scale);
+    wells.push({ p, scale });
+  }
+  if (wells.length < DRAWN) throw new Error(`valley: room for only ${wells.length} derricks`);
+  wells.sort((a, b) => b.p.z - a.p.z + (rand() - 0.5) * 500);   // drilled roughly downstream from Drake's well
   const derricks = new THREE.InstancedMesh(derrickGeo, flat(0xd8b07a), DRAWN);
   const boilerGeo = new THREE.BoxGeometry(1.4, 1.4, 1.4); boilerGeo.translate(0, 0.8, 0);
   const boilers = new THREE.InstancedMesh(boilerGeo, basic(0xff8a2a), DRAWN);
   const treeGeo = new THREE.ConeGeometry(2.2, 8, 6, 1); treeGeo.translate(0, 4, 0);
   const trees = new THREE.InstancedMesh(treeGeo, flat(0x2f5a2a), TREES);
-  const treeSpots = Array.from({ length: TREES }, () => ({ p: spot(), s: 0.7 + rand() * 0.7, order: rand() }));
+  // Trees stand anywhere off the creek, up the ridges too. One that a derrick or its boiler will land on is felled the
+  // moment that derrick goes up, in a puff of sawdust; the rest go when the valley is cleared.
+  const treeSpots = Array.from({ length: TREES }, () => {
+    const p = spot(7), s = 0.7 + rand() * 0.7;
+    p.y = Math.max(0, ridgeY(p.x, p.z) * 0.8 - 1);
+    let fell = -1;
+    wells.forEach((w, i) => {
+      if (fell >= 0) return;
+      const hit = (x, r) => Math.hypot(p.x - x, p.z - w.p.z) < r + 2.2 * s;
+      if (p.y < 12 && (hit(w.p.x, RIG * w.scale) || hit(w.p.x + BOILER * w.scale, 1.2 * w.scale))) fell = i;
+    });
+    return { p, s, order: rand(), fell };
+  });
+  const felled = treeSpots.filter((t) => t.fell >= 0);
   for (const m of [derricks, boilers, trees]) { m.frustumCulled = false; scene.add(m); }
   const dummy = new THREE.Object3D();
   const flares = Array.from({ length: 6 }, (_, i) => ({ w: 40 + i * 50, off: i * 1.7 }));
@@ -402,7 +430,7 @@ function valleySet(aspect, cue, gltf) {
     o.color.setRGB(1, 0.4 + 0.4 * (1 - age / 1.6), 0.08);
   });
   // Smoke from the first boilers' stacks, clouds and birds.
-  const updateSmoke = puffs(scene, wells.slice(0, 60).map((w) => [w.p.x + 2.4, 3, w.p.z]), { per: 3, rise: 5, size: 2.2, life: 4, seed: 61, shade: [0.45, 0.43, 0.44] });
+  const updateSmoke = puffs(scene, wells.slice(0, 60).map((w) => [w.p.x + BOILER * w.scale, 3, w.p.z]), { per: 3, rise: 5, size: 2.2, life: 4, seed: 61, shade: [0.45, 0.43, 0.44] });
   const updateClouds = clouds(scene, 18, { y: 330, span: 900, z: [-900, 100], seed: 62 });
   const updateBirds = birds(scene, 14, V(0, 0, -100), 80, 60, 63);
   // The street: a stretch of creek bank at ground level, near z = -120: real derricks, engine houses, a plank road,
@@ -411,16 +439,19 @@ function valleySet(aspect, cue, gltf) {
   const street = new THREE.Group(); scene.add(street);
   const plank = flat(0x7a5a3a);
   for (let z = Z0 + 60; z > Z0 - 60; z -= 1.2) box(street, plank, 4, 0.08, 1.1, roadX(z), 0.04, z);
+  for (let z = Z0 + 60; z > Z0 - 60; z -= 2) claim(street, roadX(z), z, 2.1);
+  for (const k of [0, 1]) claimBox(street, roadX(Z0 + 55 - k * 46) + (k ? 1 : -1), Z0 + 55 - k * 46, 2.2, 3.4);   // the wagons
   const near = [];
   for (let i = 0; i < 10; i++) {
     const z = Z0 + 45 - i * 10 + (i % 2) * 3, side = i % 2 ? 1 : -1, x = side > 0 ? roadX(z) + 8 + (i % 3) * 3 : creekX(z) + side * (6 + (i % 3) * 2);
     const d = derrick(); d.scale.setScalar(0.9); d.position.set(x, 0, z); street.add(d);
     box(street, flat(0x5d4329), 3.4, 2.6, 2.8, x + side * 4.2, 1.3, z - 2);
     near.push([x + side * 4.2 + 1.2, 4.2, z - 2.6]);
+    claimBox(street, x, z, 4.4, 4.4); claimBox(street, x + side * 4.2, z - 2, 3.6, 3);
     const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 2.4, 6), flat(0x2a2420)); stack.position.set(x + side * 4.2 + 1.2, 3.2, z - 2.6); street.add(stack);
   }
   statues(gltf, street, near.slice(0, 8).map(([x, , z], i) => ({ at: [x - 2.5, z + 3], turn: i * 1.3, clip: i % 2 ? 'Idle_Talking_Loop' : 'Idle_Loop', t: i * 0.7, hat: i % 3 ? 0.1 : 0.2 })));
-  statues(gltf, street, Array.from({ length: 6 }, (_, i) => { const z = Z0 + 40 - i * 14; return { at: [roadX(z) + (i % 2 ? 2.6 : -2.6), z], turn: i % 2 ? -1.6 : 1.6, clip: 'Idle_Loop', t: i * 0.5, hat: i % 3 ? 0.1 : 0.2 }; }));
+  statues(gltf, street, Array.from({ length: 6 }, (_, i) => { const z = Z0 + 40 - i * 14; return { at: [roadX(z) + (i % 2 ? 2.9 : -2.9), z], turn: i % 2 ? -1.6 : 1.6, clip: 'Idle_Loop', t: i * 0.5, hat: i % 3 ? 0.1 : 0.2 }; }));
   const updateStreetSmoke = puffs(street, near, { per: 6, rise: 2.2, size: 0.9, life: 3.2, seed: 64, shade: [0.5, 0.48, 0.5] });
   scatter(street, GEO.barrel, flat(0x8a5a2c), 140, (r) => { const z = Z0 + 55 - r() * 110, x = roadX(z) + (r() < 0.5 ? -1 : 1) * (2.6 + r() * 12); return Math.abs(x - creekX(z)) < 3 ? null : [x, 0, z, 1]; }, 65);
   scatter(street, GEO.stump, flat(0x5a4028), 80, (r) => { const z = Z0 + 60 - r() * 120, x = creekX(z) + (r() - 0.5) * 70; return Math.abs(x - creekX(z)) < 4 ? null : [x, 0, z, 1.4]; }, 66);
@@ -436,30 +467,42 @@ function valleySet(aspect, cue, gltf) {
   const big = [tag(scene, [['3,000 a day', GOLD, 1, 900]], 0.05), tag(scene, [['4,000 a day', GOLD, 1, 900]], 0.05)];
   big.forEach((t, i) => t.position.copy(wells[60 + i * 9].p).setY(16));
 
+  const count = (T) => {   // wells drilled by film time T
+    if (T < cue.n75) return lerp(1, 75, smooth((T - cue.start) / (cue.n75 - cue.start)));
+    if (T < cue.n800) return lerp(75, 135, smooth((T - cue.n75) / Math.max(1, cue.n800 - cue.n75 - 1)));
+    return lerp(135, 800, smooth((T - cue.n800) / 3));
+  };
+  // When each drawn derrick goes up, for the puff where it fells a tree.
+  const raisedAt = new Float32Array(DRAWN).fill(1e9);
+  for (let T = cue.start, i = 0; T < cue.n800 + 3.1 && i < DRAWN; T += 1 / 30) while (i < DRAWN && shown(count(T)) > i) raisedAt[i++] = T;
+  const updateFelled = blobSet(scene, felled.length * 3, facetedBlob(rand, 0), (i, t, o) => {
+    const tr = felled[Math.floor(i / 3)], j = i % 3, age = t - raisedAt[tr.fell];
+    if (age < 0 || age > 1.1) return;
+    const k = age / 1.1;
+    o.pos.set(tr.p.x + Math.cos(j * 2.1 + i) * 2.2 * k, 2 + j * 1.6 + 5 * k, tr.p.z + Math.sin(j * 2.1 + i) * 2.2 * k);
+    o.rot.set(i, age * 2, 0);
+    o.scale = 3.2 * tr.s * Math.sin(Math.PI * Math.min(1, k * 1.15)) * (0.7 + 0.5 * k);
+    o.color.setRGB(0.86, 0.82, 0.72);
+  });
   return {
-    scene, camera,
-    count(T) {   // wells drilled by film time T
-      if (T < cue.n75) return lerp(1, 75, smooth((T - cue.start) / (cue.n75 - cue.start)));
-      if (T < cue.n800) return lerp(75, 135, smooth((T - cue.n75) / Math.max(1, cue.n800 - cue.n75 - 1)));
-      return lerp(135, 800, smooth((T - cue.n800) / 3));
-    },
+    scene, camera, count,
     update(T, key, u, dur) {
-      const n = shown(key === 'rush' ? this.count(T) : N);
+      const n = shown(key === 'rush' ? count(T) : N);
       const late = key !== 'rush';
       for (let i = 0; i < DRAWN; i++) {
-        const w = wells[i < 75 ? i : 75 + Math.floor(((i - 75) * (N - 75)) / (DRAWN - 75))], hide = (key === 'street' || key === 'street2') && Math.abs(w.p.z - Z0) < 70;
+        const w = wells[i], hide = (key === 'street' || key === 'street2') && Math.abs(w.p.z - Z0) < 70;
         const k = hide ? 0 : late ? 1 : clamp01(n - i);
         const s = k > 0 ? w.scale * (1 - Math.pow(1 - k, 3)) : 0;
         dummy.position.copy(w.p); dummy.rotation.set(0, Math.PI / 4, 0); dummy.scale.setScalar(Math.max(0.0001, s)); dummy.updateMatrix();
         derricks.setMatrixAt(i, dummy.matrix);
         const lit = late ? 1 : smooth((T - cue.boilers - i * 0.004) / 0.5);
         const beat = 1 + 0.35 * pulse(T, cue.remember, cue.remember + 3, 0.5) * Math.abs(Math.sin(T * 4));
-        dummy.position.x += 2.4; dummy.scale.setScalar(Math.max(0.0001, s * lit * beat)); dummy.updateMatrix();
+        dummy.position.x += BOILER * w.scale; dummy.scale.setScalar(Math.max(0.0001, s * lit * beat)); dummy.updateMatrix();
         boilers.setMatrixAt(i, dummy.matrix);
       }
       const cut = late ? 1 : smooth((T - cue.trees) / 3);
       treeSpots.forEach((t, i) => {
-        const s = t.s * (1 - smooth((cut - t.order * 0.7) / 0.3));
+        const s = t.fell >= 0 && (late || n > t.fell) ? 0 : t.s * (1 - smooth((cut - t.order * 0.7) / 0.3));
         dummy.position.copy(t.p); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(Math.max(0.0001, s)); dummy.updateMatrix();
         trees.setMatrixAt(i, dummy.matrix);
       });
@@ -472,7 +515,7 @@ function valleySet(aspect, cue, gltf) {
         c.setXYZ(i, cc.r, cc.g, cc.b);
       }
       c.needsUpdate = true;
-      updateFlares(key === 'fires' ? T : -1);
+      updateFlares(key === 'fires' ? T : -1); updateFelled(key === 'rush' ? T : -1e9);
       updateSmoke(T >= cue.boilers ? T : -100); updateClouds(T); updateBirds(T);
       street.visible = key === 'street' || key === 'street2';
       if (street.visible) {
@@ -525,14 +568,16 @@ function hotelSet(aspect, cue, gltf) {
     box(out, basic(rand() < 0.6 ? 0xffc46a : 0x2a2030), 1.4, 1.6, 0.1, x - w / 4, 1.8, -15.45);
     box(out, basic(0xffc46a), 1.4, 1.6, 0.1, x + w / 4, h - 2, -15.45);
   }
-  const posts = [-12, 12, -28, 28].map((x) => { box(out, dark, 0.2, 3.4, 0.2, x, 1.7, -10); return glow(out, V(x, 3.5, -10), 2.2); });
+  const posts = [-12, 12, -28, 28].map((x) => { box(out, dark, 0.2, 3.4, 0.2, x, 1.7, -10); claim(out, x, -10, 0.3); return glow(out, V(x, 3.5, -10), 2.2); });
+  claimBox(out, 0, -18, 17.4, 10.4);   // the hotel and its porch
+  for (const [x, w] of [[-22, 10], [-34, 8], [21, 9], [33, 10]]) claimBox(out, x, -19, w, 7);
   forest(out, 60, (r) => [(r() - 0.5) * 200, -32 - r() * 60], { size: [5, 10], seed: 41, color: 0x1e2a22 });
   for (let i = 0; i < 14; i++) {
     const h = 30 + rand() * 30;
     const m = new THREE.Mesh(new THREE.ConeGeometry(50 + rand() * 30, h, 5, 1), basic(0x221a2c));
     m.position.set(-300 + i * 45, h / 2 - 2, -200 - rand() * 60); out.add(m);
   }
-  scatter(out, GEO.barrel, flat(0x5a3a1e), 8, (r) => [-6 + r() * 12, 0, -12.5 - r() * 1.2, 0.9], 42);
+  scatter(out, GEO.barrel, flat(0x5a3a1e), 8, (r) => [-6 + r() * 12, 0, -11.2 - r() * 1.2, 0.9], 42);
   const windowGlow = glow(out, V(2, 2.3, -15.4), 7);
   statues(gltf, out, [{ at: [-9, -12.2], turn: 0.3, clip: 'Idle_Talking_Loop', t: 0.5 }, { at: [-8, -11.4], turn: -2.6, clip: 'Idle_Loop', t: 0.8, hat: 0.2 },
     { at: [6.5, -12.4], turn: 0.1, clip: 'Idle_Loop', t: 1.4 }, { at: [12, -9], turn: -1.2, clip: 'Idle_Loop', t: 0.2, hat: 0.2 }]);
@@ -570,7 +615,7 @@ function hotelSet(aspect, cue, gltf) {
   });
   const DIMICK = 3;
   // The men at the table, seated (the chair nearest the camera left empty so it does not block the view).
-  const men = statues(gltf, room, chairs.filter((c, i) => i !== 1).map((c, i) => ({ at: [c.x * 1.06, c.z * 1.06], turn: c.yaw, clip: i % 2 ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop', t: i * 0.9, hat: i % 3 === 0 ? 0.2 : 0 })));
+  const men = statues(gltf, room, chairs.filter((c, i) => i !== 1).map((c, i) => ({ at: [c.x, c.z], y: 0.485, seat: true, turn: c.yaw, clip: i % 2 ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop', t: i * 0.9, hat: i % 3 === 0 ? 0.2 : 0 })));
   const lit = new THREE.Color(0xffc46a), unlit = new THREE.Color(0x2a2030), wood = new THREE.Color(0x6a4426), burnt = new THREE.Color(0x140c08);
   const p = V();
   return {
@@ -594,6 +639,11 @@ function hotelSet(aspect, cue, gltf) {
       else orbit(camera, V(0.3, 0.7, 99.8), lerp(7.5, 6.8, push), 0.35, 0.42, 0.3);
     },
   };
+}
+
+// What rouse_fire.js stands in its yard: the derrick, the engine house, two tanks.
+function claimYard(scene) {
+  claimBox(scene, 0, 0, 5, 5); claimBox(scene, -9.5, -2, 5.4, 4.4); claim(scene, 8.5, -3.5, 2); claim(scene, 12.2, 0.4, 1.7);
 }
 
 // ---- 5. The well on the Buchanan farm, from its first flow to the fire and after (rouse_fire.js, plus a boiler).
@@ -639,6 +689,7 @@ function wellSet(aspect, cue, gltf) {
   const warm = new THREE.PointLight(0xff8a30, 6, 0, 1.2); warm.position.set(2, 3, 26); scene.add(warm);
   const mud = new THREE.Mesh(new THREE.CircleGeometry(3.5, 10), flat(0x1e1610)); mud.rotation.x = -Math.PI / 2; mud.position.set(3.5, 0.06, 30); scene.add(mud);
   // Scenery: trees on the slopes, stumps and rocks, barrels by the tanks, birds before the fire.
+  claimYard(scene); claim(scene, 3.5, 30, 3.6);   // the mud the wallet lands in
   forest(scene, 120, (r) => { const a = Math.PI * (1.05 + r() * 0.9), d = 40 + r() * 70; return [Math.cos(a) * d, Math.sin(a) * d - 20]; }, { size: [5, 10], seed: 71, color: 0x24331e });
   clutter(scene, (r) => { const a = r() * 6.28, d = 6 + r() * 40; return [Math.cos(a) * d, Math.sin(a) * d * 0.8 + 6]; }, { rocks: 50, tufts: 300, bushes: 25, seed: 72, grass: 0x4a5228 });
   scatter(scene, GEO.stump, flat(0x4a3424), 30, (r) => [(r() - 0.5) * 60, 0, -8 - r() * 25, 1.6], 73);
@@ -688,6 +739,7 @@ function afterSet(aspect, cue, gltf) {
   scene.add(mound);
   const flowTag = tag(scene, [['1,000 a day', GOLD, 1, 900], ['for one more week']], 0.08);
   flowTag.position.set(0, 14.5, 0);
+  claimYard(scene); claim(scene, 0, 0, 7.3);   // the mound
   forest(scene, 80, (r) => { const a = Math.PI * (1.05 + r() * 0.9), d = 40 + r() * 70; return [Math.cos(a) * d, Math.sin(a) * d - 20]; }, { size: [5, 10], seed: 81, color: 0x1e2a18 });
   clutter(scene, (r) => { const a = r() * 6.28, d = 8 + r() * 36; return [Math.cos(a) * d, Math.sin(a) * d * 0.8 + 6]; }, { rocks: 60, tufts: 160, bushes: 10, seed: 82, grass: 0x3a3a22, stone: 0x3a3430 });
   scatter(scene, GEO.barrel, flat(0x1a1210), 30, (r) => [4 + r() * 12, 0, 2 + r() * 8, 1, 0.5 + r() * 0.5], 83);   // burnt barrels
@@ -795,7 +847,7 @@ function shantySet(aspect, cue, gltf) {
   const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.3, 8), flat(0x5a5a5e)); bucket.position.set(2.4, 0.15, -1.9); scene.add(bucket);
   box(scene, ink, 2.2, 0.12, 0.85, -0.15, 0.4, -1.0);
   for (const x of [-1.2, 0.9]) for (const z of [-1.38, -0.62]) box(scene, ink, 0.08, 0.4, 0.08, x, 0.2, z);
-  box(scene, flat(0x3b2a1f), 1.0, 0.2, 0.82, 0.32, 0.58, -1.0);
+  box(scene, flat(0x3b2a1f), 1.0, 0.28, 0.82, 0.32, 0.62, -1.0);
   box(scene, flat(0x8b7a66), 0.42, 0.1, 0.6, -0.98, 0.5, -1.0);
   const LAMP = V(-1.5, 1.12, -2.1);
   box(scene, ink, 0.5, 0.86, 0.5, LAMP.x, 0.43, LAMP.z);
@@ -808,7 +860,7 @@ function shantySet(aspect, cue, gltf) {
   // The doctor's bag set down by the cot; the clergyman's book on the cot by the pillow.
   const bag = box(scene, flat(0x6a4628), 0.5, 0.32, 0.22, 0.9, 0.16, -0.35);
   const bk = box(scene, flat(0x7a2a1e), 0.22, 0.05, 0.3, -0.55, 0.71, -0.75);
-  statues(gltf, scene, [{ at: [0.4, -1.0], y: 0.47, turn: Math.PI / 2, clip: 'Death01', t: 9, hat: 0 }]);
+  statues(gltf, scene, [{ at: [-0.15, -1.0], y: 0.44, lie: true, turn: Math.PI / 2, clip: 'Death01', t: 9, hat: 0 }]);
   const bearers = statues(gltf, scene, [{ at: [0.55, -2.1], turn: -0.25, clip: 'Idle_Loop', t: 0 }, { at: [1.5, -2.0], turn: -0.5, clip: 'Idle_Loop', t: 0.7 }]);
   const priest = statues(gltf, scene, [{ at: [-0.35, -1.9], turn: -0.15, clip: 'Idle_Talking_Loop', t: 0.6, hat: 0 }]);
   return {
@@ -867,8 +919,10 @@ function yardSet(aspect, cue, gltf) {
   let si = 0;
   const pile = scatter(scene, GEO.barrel, flat(0x8a5a2c), spots.length, () => { const p = spots[si++]; return [p[0], p[1], p[2], 1]; }, 112);
   box(scene, flat(0x6a4a2a), 0.8, 0.45, 0.6, -6.6, 0.22, 1.5);   // a crate
+  claimBox(scene, 0, 0, 5, 5); claimBox(scene, -9.5, -2, 5.4, 4.4); claimBox(scene, -5, -0.5, 6, 0.5); claimBox(scene, 3.6, 2.1, 3.4, 2.2);   // rig, engine house, shaft, pump and tub
+  claimBox(scene, 9.5, -4.7, 11, 2.4); claimBox(scene, -6.6, 1.5, 1, 0.8); claimBox(scene, -26, 0, 9.4, 800);   // the pile, the crate, the creek
   statues(gltf, scene, [{ at: [-4.5, 3.5], turn: 0.9, clip: 'Idle_Talking_Loop', t: 0.4 }, { at: [-3.4, 4.3], turn: -2.2, clip: 'Idle_Loop', t: 1.3, hat: 0.2 },
-    { at: [-6.6, 1.8], y: 0.05, turn: 1.2, clip: 'Sitting_Idle_Loop', t: 0.2 }, { at: [-12.5, 1.6], turn: 1.6, clip: 'Fixing_Kneeling', t: 0.5 }]);
+    { at: [-6.6, 1.5], y: 0.445, seat: true, turn: 1.2, clip: 'Sitting_Idle_Loop', t: 0.2 }, { at: [-12.5, 1.6], turn: 1.6, clip: 'Fixing_Kneeling', t: 0.5 }]);
   forest(scene, 260, (r) => { const x = (r() - 0.5) * 400, z = -30 - r() * 260; return x > -34 && x < -18 ? null : [x, z]; }, { size: [6, 14], seed: 113, color: 0x2a4a26 });
   forest(scene, 80, (r) => { const x = r() < 0.5 ? -40 - r() * 80 : 24 + r() * 80, z = -30 + r() * 25; return [x, z]; }, { size: [6, 12], seed: 114, color: 0x2f5a2a });
   clutter(scene, (r) => [(r() - 0.5) * 60, 14 - r() * 40], { rocks: 70, tufts: 500, bushes: 40, seed: 115 });
@@ -971,6 +1025,7 @@ function barrelSet(aspect, gltf) {
   for (let row = 0; row < 3; row++) for (let i = 0; i < 16 - row; i++) pile.push([-15 + i * 2.1 + row * 1.05, row * 2.6, -10 - row * 0.4]);
   let pi = 0;
   scatter(scene, new THREE.CylinderGeometry(1, 1, 3, 10).translate(0, 1.5, 0), flat(0x7a4e26), pile.length, () => { const p = pile[pi++]; return [p[0], p[1], p[2], 1]; }, 91);
+  claim(scene, 0, 0, 1.4); claimBox(scene, 0, -10.4, 36, 2.8);   // the barrel itself and the pile
   scatter(scene, new THREE.CylinderGeometry(1, 1, 3, 10).translate(0, 1.5, 0), flat(0x6a4422), 14, (r) => [(r() < 0.5 ? -1 : 1) * (6 + r() * 6), 0, -3 - r() * 4, 1], 92);
   const wall = box(scene, flat(0x3a2e2a), 80, 20, 0.5, 0, 10, -16);
   statues(gltf, scene, [{ at: [7.5, -4.5], turn: -1.2, clip: 'Idle_Loop', t: 0.3, scale: 3.3 }, { at: [-9, -2.5], turn: 0.6, clip: 'Idle_Talking_Loop', t: 0.9, scale: 3.3, hat: 0.2 }]);
@@ -1020,6 +1075,11 @@ function countySet(aspect, gltf) {
   for (let i = 0; i < 26; i++) { const t = new THREE.Mesh(treeGeo, flat(0x3a6a34)); const a = rand() * 6.28, r = 30 + rand() * 20; t.position.set(Math.cos(a) * r, 0, -10 + Math.sin(a) * r * 0.6); today.add(t); }
   const tags = [tag(scene, [['Youngsville', CREAM, 1, 900]], 0.05), tag(scene, [['1865', GOLD, 1.2, 900], ['a home for the poor']], 0.08),
     tag(scene, [['Today', GOLD, 1.2, 900], ['nursing home, home care,'], ["children's centre"]], 0.11)];
+  claimBox(scene, -8, 0, 6.6, 5.6); claimBox(scene, 6, -4, 7.6, 6.6); claimBox(scene, 0, -22, 27, 10);   // farmhouse, barn, the home
+  for (const [x, z, w, d] of [[-24, -14, 16, 8], [24, -14, 16, 8], [0, 6, 22, 7]]) claimBox(scene, x, z, w + 1, d + 1);
+  today.children.forEach((o) => { if (o.geometry === treeGeo) claim(scene, o.position.x, o.position.z, 1.6); });
+  claimBox(scene, 0, 14, 240, 0.6); claimBox(scene, 0, -2, 3.2, 40);   // fence, path
+  box(today, flat(0x6a4a2a), 1.8, 0.45, 0.5, -6, 0.225, 12);   // a bench
   const cow = new THREE.BoxGeometry(1, 0.9, 2.2).translate(0, 1.1, 0);
   scatter(scene, cow, flat(0x5a4030), 14, (r) => [-70 + r() * 50, 0, -60 - r() * 60, 1], 101);
   scatter(scene, cow, flat(0xe0d8c8), 8, (r) => [30 + r() * 50, 0, -70 - r() * 50, 1], 102);
@@ -1030,8 +1090,8 @@ function countySet(aspect, gltf) {
   forest(scene, 50, (r) => { const x = (r() - 0.5) * 300, z = -40 - r() * 160; return Math.abs(x) < 40 ? null : [x, z]; }, { size: [6, 12], seed: 104 });
   const updateClouds = clouds(scene, 10, { y: 90, span: 600, z: [-500, -100], seed: 105 });
   const updateBirds = birds(scene, 8, V(0, 0, -30), 40, 30, 106);
-  const then = statues(gltf, scene, [{ at: [-12, 1], turn: 0.4, clip: 'Fixing_Kneeling', t: 0.6 }, { at: [8, -2], turn: -1.6, clip: 'Idle_Loop', t: 0 }, { at: [2.5, 6], turn: 2.8, clip: 'Idle_Talking_Loop', t: 0.4, hat: 0.2 }]);
-  const now = statues(gltf, scene, [{ at: [-8, 9], turn: 0.5, clip: 'Sitting_Idle_Loop', t: 0, hat: 0 }, { at: [10, 8], turn: -0.6, clip: 'Idle_Talking_Loop', t: 0.5, hat: 0 }, { at: [11, 7], turn: 2.5, clip: 'Idle_Loop', t: 1, hat: 0 }]);
+  const then = statues(gltf, scene, [{ at: [-12, 1], turn: 0.4, clip: 'Fixing_Kneeling', t: 0.6 }, { at: [11.5, 0.5], turn: -1.6, clip: 'Idle_Loop', t: 0 }, { at: [2.5, 6], turn: 2.8, clip: 'Idle_Talking_Loop', t: 0.4, hat: 0.2 }]);
+  const now = statues(gltf, scene, [{ at: [-6, 12], y: 0.45, seat: true, turn: 0.2, clip: 'Sitting_Idle_Loop', t: 0, hat: 0 }, { at: [8, 11.6], turn: -0.6, clip: 'Idle_Talking_Loop', t: 0.5, hat: 0 }, { at: [9, 10.9], turn: 2.5, clip: 'Idle_Loop', t: 1, hat: 0 }]);
   tags[0].position.set(-8, 9, 0); tags[1].position.set(0, 14, -22); tags[2].position.set(0, 9, -14);
   return {
     scene, camera,

@@ -7,13 +7,49 @@ import { blobSet, facetedBlob, rng } from './rouse_fire.js';
 export const flat = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 export const WHITE = new THREE.MeshLambertMaterial({ color: 0xf2efe8, flatShading: true });
 
+// Ground already taken, per parent object, so that nothing is put through anything else: circles [x, z, r] and
+// rectangles [x0, z0, x1, z1] in the parent's own coordinates. Sets claim their buildings and machines; scatter(),
+// forest() and statues() keep clear of every claim and claim what they place.
+const CLAIMS = new WeakMap();
+const claims = (parent) => { if (!CLAIMS.has(parent)) CLAIMS.set(parent, []); return CLAIMS.get(parent); };
+export function claim(parent, x, z, r) { claims(parent).push([x, z, r]); }
+export function claimBox(parent, x, z, w, d) { claims(parent).push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]); }
+export function clear(parent, x, z, r) {
+  for (const c of claims(parent)) {
+    if (c.length === 3) { if ((x - c[0]) ** 2 + (z - c[1]) ** 2 < (r + c[2]) ** 2) return false; }
+    else { const dx = Math.max(c[0] - x, 0, x - c[2]), dz = Math.max(c[1] - z, 0, z - c[3]); if (dx * dx + dz * dz < r * r) return false; }
+  }
+  return true;
+}
+
 // Static white figures: each is posed once, here, and never moves. Spec: { at: [x, z], y, turn, clip, t, scale, hat },
-// with optional from and to (film times it is shown between). Returns update(T, show = true), which only shows or hides.
+// with optional from and to (film times it is shown between). A standing figure steps aside if its spot is taken.
+// seat: the figure is sitting, and at/y give the middle of the seat's top: the hips are put there, wherever the clip
+// holds them relative to the root. lie: lying down, and at/y give the middle of the bed's top. The coat's skirt is a
+// rigid piece that only suits a standing figure, so it is hidden on the rest.
+// Returns update(T, show = true), which only shows or hides.
+const P = new THREE.Vector3(), Q = new THREE.Vector3();
 export function statues(gltf, scene, specs) {
   const list = specs.map((s) => {
-    const a = actor(gltf, scene, { hat: s.hat ?? 0.1, material: WHITE });
-    a.root.scale.setScalar(s.scale || 1);
-    a.at(s.at[0], s.y || 0, s.at[1], s.turn || 0).pose(s.clip || 'Idle_Loop', s.t || 0);
+    const a = actor(gltf, scene, { hat: s.hat ?? 0.1, material: WHITE }), k = s.scale || 1, clip = s.clip || 'Idle_Loop';
+    a.root.scale.setScalar(k);
+    let [x, z] = s.at;
+    const r = 0.32 * k, standing = !s.seat && !s.lie;
+    if (standing) for (let i = 1; i < 300 && !clear(scene, x, z, r); i++) { const d = 0.25 * k * Math.sqrt(i); x = s.at[0] + Math.cos(i * 2.4) * d; z = s.at[1] + Math.sin(i * 2.4) * d; }
+    a.at(x, s.y || 0, z, s.turn || 0).pose(clip, s.t || 0);
+    if (!clip.startsWith('Idle')) a.coat[1].visible = false;
+    if (!standing) {
+      scene.updateMatrixWorld(true);
+      const local = (bone) => scene.worldToLocal(a.bones[bone].getWorldPosition(new THREE.Vector3()));
+      if (s.seat) P.copy(local('pelvis'));
+      else {
+        P.copy(local('Head')).add(local('foot_l')).multiplyScalar(0.5);
+        P.y = Math.min(...['Head', 'pelvis', 'spine_02', 'foot_l', 'foot_r', 'hand_l', 'hand_r'].map((b) => local(b).y));
+      }
+      a.root.position.add(Q.set(s.at[0] - P.x, (s.y || 0) + 0.1 * k - P.y, s.at[1] - P.z));
+      a.root.updateMatrixWorld(true);
+    }
+    claim(scene, x, z, s.lie ? 0.9 * k : r);
     return { s, a };
   });
   const update = (T, show = true) => {
@@ -23,14 +59,22 @@ export function statues(gltf, scene, specs) {
   return update;
 }
 
-// Instanced copies of one shape. place(rand) returns [x, y, z, scale] or null to skip.
-export function scatter(scene, geometry, material, count, place, seed = 1) {
+// Instanced copies of one shape. place(rand) returns [x, y, z, scale] or null to skip. With avoid (the default when
+// place draws on rand; a place() that reads a fixed list is taken as deliberate), a copy is skipped where the ground is
+// claimed, and claims its own footprint unless it is as small as grass.
+export function scatter(scene, geometry, material, count, place, seed = 1, avoid = place.length > 0) {
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   const rand = rng(seed), d = new THREE.Object3D();
+  geometry.computeBoundingBox();
+  const bb = geometry.boundingBox, foot = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z);
   let k = 0;
-  for (let tries = 0; tries < count * 4 && k < count; tries++) {
+  for (let tries = 0; tries < count * 10 && k < count; tries++) {
     const p = place(rand);
     if (!p) continue;
+    if (avoid) {
+      if (!clear(scene, p[0], p[2], foot * p[3])) continue;
+      if (foot * p[3] > 0.2) claim(scene, p[0], p[2], foot * p[3]);
+    }
     d.position.set(p[0], p[1], p[2]);
     d.rotation.set(0, rand() * 6.28, 0);
     d.scale.set(p[3], p[4] ?? p[3], p[3]);
@@ -57,7 +101,14 @@ export const GEO = {
 // Pines: a trunk and a crown per tree. area(rand) returns [x, z] or null.
 export function forest(scene, count, area, { size = [2.5, 5], seed = 7, color = 0x2f5a2a } = {}) {
   const spots = [], rand = rng(seed);
-  for (let i = 0; i < count * 4 && spots.length < count; i++) { const p = area(rand); if (p) spots.push([p[0], p[1], size[0] + rand() * (size[1] - size[0])]); }
+  for (let i = 0; i < count * 10 && spots.length < count; i++) {
+    const p = area(rand);
+    if (!p) continue;
+    const h = size[0] + rand() * (size[1] - size[0]);
+    if (!clear(scene, p[0], p[1], h * 0.45)) continue;
+    claim(scene, p[0], p[1], h * 0.3);   // crowns may brush each other; trunks and what stands under them may not
+    spots.push([p[0], p[1], h]);
+  }
   let i = 0;
   scatter(scene, GEO.pine, flat(color), spots.length, () => { const [x, z, s] = spots[i++]; return [x, 0, z, s * 0.45, s]; }, seed);
   i = 0;

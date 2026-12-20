@@ -32,13 +32,41 @@ function keyed(u, keys, move = 0.35) {
   return keys[keys.length - 1][1];
 }
 const face = (p, dir) => ({ ...p, yaw: dir > 0 ? Math.abs(p.yaw ?? 90) : -Math.abs(p.yaw ?? 90) });
-function walk(ph, lean = 4) {
-  const s = Math.sin(TAU * ph), c = Math.cos(TAU * ph);
-  return { yaw: 90, lean, legR: [24 * s, 6, 6 + 30 * Math.max(0, c)], legL: [-24 * s, 6, 6 + 30 * Math.max(0, -c)], armR: [-18 * s, 8, 18], armL: [18 * s, 8, 18] };
+// ---- Gaits. The feet are placed first and the legs solved to reach them, so a planted foot stays where it is on the
+// ground while the body passes over it: no sliding. A gait covers `stride` body heights per cycle, so whoever moves a
+// figure takes its phase from the distance covered: phase = steps(distance, H, stride).
+const WALK = 0.62, RUN = 1.45;
+const steps = (dist, H, stride = WALK) => dist / (stride * H);
+const frac = (x) => x - Math.floor(x);
+const RUN_V = 880;                                           // px/s for a 420 px runner: three footfalls a second
+const ramp = (t, a = 0.5) => t <= 0 ? 0 : t < a ? t * t / (2 * a) : t - a / 2;   // time spent at full speed, easing in over a
+const coast = (t, a = 0.16) => t <= 0 ? 0 : a * (1 - Math.exp(-t / a));         // the same for something stopping
+const hermite = (k, p0, p1, m0, m1) => (2 * k ** 3 - 3 * k * k + 1) * p0 + (k ** 3 - 2 * k * k + k) * m0 + (-2 * k ** 3 + 3 * k * k) * p1 + (k ** 3 - k * k) * m1;
+// A leg whose foot is fx ahead of the hip and fy below it (body heights): [flex, out, bend].
+function legTo(fx, fy) {
+  const l = 0.24, d = Math.min(2 * l - 0.001, Math.max(0.05, Math.hypot(fx, fy)));
+  const bend = 180 - Math.acos(1 - (d * d) / (2 * l * l)) * 180 / Math.PI;
+  return [Math.atan2(fx, fy) * 180 / Math.PI + bend / 2, 6, bend];
 }
-function run(ph) {
-  const s = Math.sin(TAU * ph), c = Math.cos(TAU * ph);
-  return { yaw: 82, lean: 18, legR: [40 * s + 6, 6, 22 + 70 * Math.max(0, c)], legL: [-40 * s + 6, 6, 22 + 70 * Math.max(0, -c)], armR: [-50 * s, 12, 92], armL: [50 * s, 10, 88], air: 0.03 * Math.abs(Math.sin(TAU * ph)) };
+// One foot through a cycle: on the ground for the first `stance` of it, moving back under the hip from `ahead` to
+// `behind` at the body's own speed, then lifted and swung forward so that it lands already moving with the ground.
+function footAt(ph, stride, stance, ahead, behind, lift, skew = 1) {
+  if (ph < stance) return [lerp(ahead, behind, ph / stance), 0];
+  const k = (ph - stance) / (1 - stance), m = -stride * (1 - stance);
+  return [hermite(k, behind, ahead, m, m), lift * Math.sin(Math.PI * k ** skew) ** 2];
+}
+function walk(ph, lean = 4, stride = WALK) {
+  const reachX = 0.3 * stride, hip = Math.min(0.455, Math.sqrt(0.476 ** 2 - reachX ** 2)) - 0.006 * (1 - Math.cos(4 * Math.PI * ph));
+  const R = footAt(frac(ph), stride, 0.6, reachX, -reachX, 0.05), L = footAt(frac(ph + 0.5), stride, 0.6, reachX, -reachX, 0.05);
+  const sw = 22 * Math.cos(TAU * (ph + 0.08));
+  return { yaw: 90, lean, legR: legTo(R[0], hip - R[1]), legL: legTo(L[0], hip - L[1]), armR: [-sw, 8, 18], armL: [sw, 8, 18] };
+}
+function run(ph, stride = RUN) {
+  const st = 0.27, q = frac(2 * ph), ahead = 0.4 * st * stride, behind = -0.6 * st * stride;
+  const hip = q < 2 * st ? 0.415 - 0.012 * Math.sin(Math.PI * q / (2 * st)) : 0.415 + 0.03 * Math.sin(Math.PI * (q - 2 * st) / (1 - 2 * st));
+  const R = footAt(frac(ph), stride, st, ahead, behind, 0.2, 0.85), L = footAt(frac(ph + 0.5), stride, st, ahead, behind, 0.2, 0.85);
+  const sw = 44 * Math.cos(TAU * (ph + 0.06));
+  return { yaw: 84, lean: 16, legR: legTo(R[0], hip - R[1]), legL: legTo(L[0], hip - L[1]), armR: [6 - sw, 12, 92 - 0.2 * sw], armL: [6 + sw, 10, 92 + 0.2 * sw], air: Math.min(R[1], L[1]) };
 }
 // Talking on the spot: the hands come up and go down, the body shifts a little. seed varies one talker from another.
 function talk(u, seed = 0, base = STAND, amount = 1) {
@@ -109,11 +137,6 @@ function derrick(g, x, y, h, col, w = 6) {
   g.stroke();
 }
 const flame = (g, x, y, w, h, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x - w * 0.6, y - h * 0.5, x, y - h); g.quadraticCurveTo(x + w * 0.7, y - h * 0.45, x + w, y); g.fill(); };
-function fire(g, x, y, s, u) {
-  const f = (k) => 1 + 0.06 * Math.sin(u * 9 + k) + 0.04 * Math.sin(u * 17 + k * 2);
-  flame(g, x, y, 190 * s, 620 * s * f(0), '#c8361a'); flame(g, x - 20 * s, y, 140 * s, 470 * s * f(1), '#f06a1e');
-  flame(g, x + 20 * s, y, 110 * s, 380 * s * f(2), '#ff9a2a'); flame(g, x, y, 60 * s, 230 * s * f(3), '#ffd86a');
-}
 function barrel(g, x, y, r = 46, col = '#8a5a2c', tilt = 0) {   // standing, bottom centre at (x, y)
   g.save(); g.translate(x, y); g.rotate(tilt);
   g.fillStyle = col; g.beginPath(); g.moveTo(-r * 0.86, 0); g.quadraticCurveTo(-r * 1.08, -r * 1.1, -r * 0.86, -r * 2.2); g.lineTo(r * 0.86, -r * 2.2); g.quadraticCurveTo(r * 1.08, -r * 1.1, r * 0.86, 0); g.fill();
@@ -154,18 +177,46 @@ function tool(g, a, b, len, col = '#6a4a2a', w = 9) {
   seg(g, col, w, [a[0] - (dx / d) * 30, a[1] - (dy / d) * 30], tip);
   return { tip, dir: [dx / d, dy / d] };
 }
-// A shovel held in both hands: handle from the higher hand through the lower one, blade past it.
-function shovel(g, j, len, load, w = 9) {
-  const [a, b] = j.handL[1] < j.handR[1] ? [j.handL, j.handR] : [j.handR, j.handL];
-  const t = tool(g, a, b, len, '#6a4a2a', w);
-  shovelBlade(g, t, 0, '#3a3a40', load);
-  return t;
+// A long tool is moved as a thing in the world (where its working end is and which way it points) and the hands are
+// then put on it, so it does what it is for: a shovel goes into the pile blade first. Feet at (x, y), figure H tall
+// facing dir; tip = [forward, up] from the feet in body heights; ang = degrees the tool points below the horizontal.
+// Returns the pose with both hands on the handle, and the tool's ends on screen.
+function wield(body, x, y, H, dir, tip, ang, len, grips = [0.06, 0.5]) {
+  const a = ang * Math.PI / 180, d = [dir * Math.cos(a), Math.sin(a)], end = [x + dir * tip[0] * H, y - tip[1] * H];
+  const at = (k) => [end[0] - d[0] * len * H * (1 - k), end[1] - d[1] * len * H * (1 - k)];
+  let p = face(body, dir);
+  p = reach(p, 'R', at(grips[0]), x, y, H); p = reach(p, 'L', at(grips[1]), x, y, H);
+  return { pose: p, butt: at(0), tip: end, d, grips: [at(grips[0]), at(grips[1])] };
 }
-function shovelBlade(g, t, dir, col = '#3a3a40', load = null) {
-  g.save(); g.translate(t.tip[0], t.tip[1]); g.rotate(Math.atan2(t.dir[1], t.dir[0]));
-  g.fillStyle = col; g.fillRect(-6, -22, 52, 44);
-  if (load) { g.fillStyle = load; g.beginPath(); g.ellipse(22, -20, 26, 14, 0, 0, TAU); g.fill(); }
-  g.restore();
+// A body crouched over its work: hip `hip` body heights off the ground, feet apart.
+const crouch = (lean, hip, curl = 0) => ({ ...STAND, lean, curl, legR: legTo(0.13, hip), legL: legTo(-0.15, hip) });
+// The shovel itself, seen from the side: the blade a thin scoop past the end of the handle, with or without a load.
+function drawShovel(g, w, H, load = null) {
+  const up = [w.d[1] * Math.sign(w.d[0] || 1), -w.d[0] * Math.sign(w.d[0] || 1)], L = 0.13 * H, t = 0.02 * H;
+  const P = (along, off) => [w.tip[0] + w.d[0] * along + up[0] * off, w.tip[1] + w.d[1] * along + up[1] * off];
+  seg(g, '#6a4a2a', 0.022 * H, w.butt, w.tip);
+  if (load) { g.fillStyle = load; g.beginPath(); const c = P(L * 0.5, t); g.ellipse(c[0], c[1], L * 0.5, L * 0.3, Math.atan2(w.d[1], w.d[0]), 0, TAU); g.fill(); }
+  poly(g, '#3a3a40', [P(-0.01 * H, t), P(L, t * 0.4), P(L, -t), P(-0.01 * H, -t)]);
+  return P(L * 0.5, t);
+}
+// One shovelful, t seconds into a 2.4 s cycle: ready, push the blade forward into the pile, lever it up loaded, lift,
+// throw. `toss` is where the throw ends, [forward, up, angle].
+const DIG = 2.4;
+function digAt(t, toss = [0.6, 0.42, -8, 42, 20]) {
+  const c = ((t % DIG) + DIG) % DIG;
+  const K = (tip, ang, lean, hip, curl) => ({ tip, ang, lean, hip, curl });
+  const ready = K([0.24, 0.3], 36, 26, 0.46, 0);
+  const s = keyed(c, [[0, ready], [0.5, K([0.44, 0.13], 24, 46, 0.36, 20)], [1.0, K([0.44, 0.24], 12, 30, 0.36, 20)], [1.45, K([0.36, 0.5], 0, 18, 0.46, 0)],
+    [1.75, K([toss[0], toss[1]], toss[2], toss[3], 0.46, toss[4])], [DIG, ready]], 0.3);
+  return { ...s, c, loaded: c > 0.8 && c < 1.7, thrown: c - 1.68 };
+}
+// A man shovelling: digs at his feet in front of him and throws to `to` (screen point). Returns the blade position.
+function digger(g, x, y, H, dir, who, t, load, to, toss) {
+  const s = digAt(t, toss), w = wield(crouch(s.lean, s.hip, s.curl), x, y, H, dir, s.tip, s.ang, 0.55, [0.1, 0.6]);
+  fig(g, x, y, H, w.pose, who);
+  const blade = drawShovel(g, w, H, s.loaded ? load : null);
+  for (let k = 0; k < 6; k++) { const q = arc(s.thrown, k * 0.02, 0.4, blade, [to[0] + (k - 2.5) * 0.03 * H, to[1]], 0.1 * H); if (q) ell(g, load, q[0], q[1], 0.022 * H, 0.018 * H); }
+  return blade;
 }
 // Something thrown: a parabola from a to b over [t0, t0 + d], in screen space; returns null before and after.
 function arc(u, t0, d, a, b, h) {
@@ -175,19 +226,86 @@ function arc(u, t0, d, a, b, h) {
 }
 
 // ---- Settings shared by several scenes.
-function nightFireBg(g, u, scroll = 0, fireX = 270) {   // the burning well at night; scroll moves the world left (tracking a runner)
-  vgrad(g, ['#120c18', '#3a1a14', '#7a3018'], 0, 1100);
-  hills(g, 930, 50, '#1e1216', 1, scroll * 0.1);
-  pines(g, 26, 900, 960, 60, 130, '#140c10', 7, scroll * 0.2);
+
+// ---- Fire.
+// One flame: a wide foot and a tip pulled sideways.
+function tongue(g, col, x, y, w, h, sway) {
+  g.fillStyle = col; g.beginPath(); g.moveTo(x - w / 2, y);
+  g.bezierCurveTo(x - w * 0.62, y - h * 0.45, x + sway * 0.4 - w * 0.12, y - h * 0.7, x + sway, y - h);
+  g.bezierCurveTo(x + sway * 0.5 + w * 0.22, y - h * 0.65, x + w * 0.66, y - h * 0.4, x + w / 2, y);
+  g.fill();
+}
+// A body of fire w wide and h high: four colours of tongues, each licking at its own rate.
+function blaze(g, x, y, w, h, u, seed = 0, n = 7) {
+  const r = rng(seed * 97 + 13);
+  for (const [col, sc] of [['#b82a14', 1], ['#f0601a', 0.78], ['#ffa42a', 0.56], ['#ffe07a', 0.3]]) {
+    for (let i = 0; i < n; i++) {
+      const o = n > 1 ? i / (n - 1) - 0.5 : 0, ph = r() * TAU, sp = 5 + r() * 6;
+      const hh = h * sc * (1 - 0.9 * o * o) * (0.78 + 0.22 * Math.sin(u * sp + ph));
+      tongue(g, col, x + o * w * sc, y, (w / n) * 2.4 * sc, hh, 0.12 * hh * Math.sin(u * sp * 0.6 + ph * 2) + 0.05 * hh);
+    }
+  }
+}
+// The burning well: a jet of fire twice the height of the derrick, balls of flame rolling up it into the smoke.
+function fire(g, x, y, s, u) {
+  blaze(g, x, y, 520 * s, 560 * s, u, 1, 9);
+  for (let k = 0; k < 9; k++) {
+    const a = (u * 0.55 + k / 9) % 1, yy = y - (250 + a * 760) * s, rr = (90 + a * 150) * s, xx = x + (40 * Math.sin(k * 2.3 + u * 1.3) + 90 * a) * s;
+    const col = a < 0.3 ? '#ffb030' : a < 0.55 ? '#f06a1e' : a < 0.78 ? '#b02c14' : '#3a2022';
+    ell(g, col, xx, yy, rr, rr * 0.9); if (a < 0.55) ell(g, a < 0.3 ? '#ffe890' : '#ffa42a', xx - rr * 0.1, yy + rr * 0.15, rr * 0.55, rr * 0.5);
+  }
+  blaze(g, x, y, 170 * s, 1000 * s, u, 2, 3);
+}
+// Smoke: a black column leaning downwind and spreading, lit from underneath.
+function smokeColumn(g, x, y, u, s = 1) {
+  for (let i = 0; i < 20; i++) {
+    const a = i / 19, yy = y - a * 1250 * s - ((u * 40) % 64) * s, xx = x + (a * a * 520 + 50 * Math.sin(i * 1.7 + u * 0.4)) * s, rr = (150 + a * 330) * s;
+    ell(g, `rgba(200,80,30,${0.5 * (1 - a) ** 2})`, xx, yy + rr * 0.25, rr * 0.95, rr * 0.7);
+    ell(g, i % 2 ? '#1e171c' : '#181216', xx, yy, rr, rr * 0.72);
+  }
+}
+// Burning oil thrown out of the column, falling in arcs.
+function drops(g, x, y, u, n = 26, s = 1) {
+  const r = rng(77);
+  for (let i = 0; i < n; i++) {
+    const T = 1.5 + r() * 0.9, t = ((u + r() * T) % T), vx = (r() - 0.45) * 900 * s, vy = (700 + r() * 500) * s;
+    const at = (q) => [x + vx * q, y - vy * q + 900 * s * q * q];
+    const p = at(t), q = at(Math.max(0, t - 0.06));
+    if (p[1] > GY + 20) { blaze(g, x + vx * T * 0.9, GY + 20, 40, 60, u, i, 2); continue; }
+    seg(g, '#ffb030', 7 * s, q, p); ell(g, '#ffe890', p[0], p[1], 6 * s, 6 * s);
+  }
+}
+// What else is burning: the second well, the tanks, the barn, the barrels. Silhouettes with fire on them.
+function burningYard(g, fx, u) {
+  rect(g, '#120a0a', fx + 300, 960, 170, 100); blaze(g, fx + 385, 965, 190, 330, u, 5, 5);            // a tank
+  rect(g, '#120a0a', fx + 500, 985, 120, 75); blaze(g, fx + 560, 990, 130, 240, u, 6, 4);
+  blaze(g, fx + 760, 1060, 240, 520, u, 7, 5); derrick(g, fx + 760, 1050, 330, '#120a0a', 8);          // the second well
+  poly(g, '#120a0a', [[fx - 470, 1060], [fx - 470, 940], [fx - 380, 880], [fx - 290, 940], [fx - 290, 1060]]); blaze(g, fx - 380, 950, 200, 300, u, 8, 5);   // the barn
+  for (let i = 0; i < 4; i++) { ell(g, '#120a0a', fx - 190 + i * 34, 1040, 16, 22); } blaze(g, fx - 140, 1030, 150, 200, u, 9, 4);   // barrels
+}
+function nightFireBg(g, u, scroll = 0, fireX = 270, groundAt = 0) {   // the burning well; scroll moves the world left (tracking a runner)
+  vgrad(g, ['#1a0e14', '#5a2014', '#c0481c'], 0, 1100);
   const fx = fireX - scroll * 0.04;
-  for (let i = 0; i < 14; i++) ell(g, i % 2 ? '#2a2026' : '#241c22', fx + i * 22 + 30 * Math.sin(i + u * 0.3), 620 - i * 48 - (u * 12) % 48, 90 + i * 9, (90 + i * 9) * 0.75);
-  fire(g, fx, 1060, 1, u);
+  smokeColumn(g, fx, 700, u);
+  hills(g, 930, 50, '#22121a', 1, scroll * 0.1);
+  pines(g, 26, 900, 960, 60, 130, '#160c10', 7, scroll * 0.2);
+  g.globalCompositeOperation = 'lighter'; glowAt(g, fx, 800, 1100, '255,120,40', 0.5 + 0.08 * Math.sin(u * 11) + 0.05 * Math.sin(u * 23)); g.globalCompositeOperation = 'source-over';
+  burningYard(g, fx, u);
+  fire(g, fx, 1065, 1, u);
   derrick(g, fx, 1045, 400, '#120a0a', 9);
-  for (const [x, w, h] of [[80, 90, 160], [430, 110, 200], [520, 70, 110], [20, 60, 120]]) { const xx = x + fireX - 270 - scroll * 0.04; flame(g, xx, 1062, w, h * (1 + 0.08 * Math.sin(u * 7 + x)), '#d8461c'); flame(g, xx, 1062, w * 0.55, h * 0.6, '#ffb03a'); }
-  vgrad(g, ['#3a2016', '#1a100c'], 1050, 1920);
-  const r = rng(31);
-  for (let i = 0; i < 30; i++) { const x = ((r() * 2400 - scroll) % 2400 + 2400) % 2400 - 300; ell(g, '#120a08', x, 1080 + r() * 60, 40 + r() * 90, 6 + r() * 8); }
-  for (let i = 0; i < 40; i++) { const y = 500 + ((r() * 560 - u * 60) % 560 + 560) % 560, x = 80 + r() * 700 + fireX - 270 - scroll * 0.04; g.fillStyle = `rgba(255,${150 + r() * 80 | 0},60,${0.4 + r() * 0.6})`; g.fillRect(x, y, 3 + r() * 4, 3 + r() * 4); }
+  drops(g, fx, 420, u);
+  vgrad(g, ['#4a2416', '#1a100c'], 1050, 1920);
+  const r = rng(31), gs = scroll + groundAt;
+  for (let i = 0; i < 30; i++) { const x = ((r() * 2400 - gs) % 2400 + 2400) % 2400 - 300; ell(g, '#120a08', x, 1080 + r() * 60, 40 + r() * 90, 6 + r() * 8); }
+  // The ground itself is burning: oil alight in pools, passing at the runner's speed.
+  for (let i = 0; i < 9; i++) { const x = ((r() * 3200 - gs) % 3200 + 3200) % 3200 - 400, w = 90 + r() * 160; ell(g, '#2a0e08', x, 1072, w * 0.7, 9); blaze(g, x, 1074, w, 70 + r() * 120, u, 20 + i, 4); }
+  for (let i = 0; i < 60; i++) { const y = 200 + ((r() * 860 - u * 90) % 860 + 860) % 860, x = fx - 300 + r() * 1100 + 60 * Math.sin(u + i); g.fillStyle = `rgba(255,${150 + r() * 80 | 0},60,${0.4 + r() * 0.6})`; g.fillRect(x, y, 3 + r() * 5, 3 + r() * 5); }
+}
+// Fire nearer than the figures, and the light on everything.
+function nightFireFg(g, u, scroll = 0, groundAt = 0) {
+  const r = rng(53), gs = (scroll + groundAt) * 1.35;
+  for (let i = 0; i < 5; i++) { const x = ((r() * 3600 - gs) % 3600 + 3600) % 3600 - 500, w = 160 + r() * 200; ell(g, '#1a0806', x, 1262, w * 0.8, 14); blaze(g, x, 1266, w, 130 + r() * 130, u, 40 + i, 4); }
+  g.fillStyle = `rgba(255,110,30,${0.07 + 0.03 * Math.sin(u * 13) + 0.02 * Math.sin(u * 29)})`; g.fillRect(-200, -400, 1500, 2600);
 }
 function dayBg(g, sky = ['#8fb6d4', '#cfe0e8'], ground = '#6e6038', seed = 3) {
   vgrad(g, sky, 0, 1000);
@@ -247,7 +365,7 @@ export const SCENES = {
     // The customer: waits, pays, takes the jug and walks out.
     const turn = smooth((u - 5.9) / 0.4), walkT = Math.max(0, u - 6.2), x = 400 - walkT * 170;
     let c = keyed(u, [[0, STAND], [4.0, STAND], [4.4, { ...STAND, lean: 10 }], [5.2, STAND]]);
-    c = turn > 0.5 ? face(walk(walkT * 1.7), -1) : { ...c, yaw: lerp(90, 60, turn * 2) };
+    c = turn > 0.5 ? face(walk(steps(walkT * 170, 410)), -1) : { ...c, yaw: lerp(90, 60, turn * 2) };
     const coin = u > 4.2 && u < 5.6;
     if (u > 4.1 && u < 5.3) c = reach(c, 'L', [600, 880], x, GY, 410);
     const holdJug = u > 5.6;
@@ -300,17 +418,27 @@ export const SCENES = {
     for (const [x, h] of [[120, 320], [300, 260], [860, 300], [990, 240]]) derrick(g, x, 1000, h, '#5a4430', 6);
     const men = [[380, 0.9, 250, 970, 'work3', 0.3], [-40, 1.05, 330, 1020, 'work4', 0.6], [150, 1.0, 330, 1020, 'gent2', 0.1], [-260, 0.95, 400, GY, 'work2', 0.8]];
     for (const [x0, sp, H, y, who, ph] of men) {
-      const x = x0 + u * 120 * sp, j = fig(g, x, y, H, walk(u * 1.5 * sp + ph), who);
+      const x = x0 + u * 150 * sp, j = fig(g, x, y, H, walk(steps(u * 150 * sp, H) + ph), who);
       seg(g, '#6a4a2a', H * 0.03, [j.handR[0] - 0.05 * H, j.handR[1] - 0.25 * H], [j.handR[0] + 0.12 * H, j.handR[1] + 0.3 * H]);
       rect(g, '#3a3a40', j.handR[0] + 0.1 * H, j.handR[1] + 0.28 * H, 0.08 * H, 0.06 * H);
     }
-    // The man with the maul.
-    const cyc = (u % 1.6) / 1.6, up = { ...STAND, lean: -4, armR: [168, 8, 40], armL: [162, 8, 40] }, down = { ...STAND, lean: 34, armR: [70, 8, 0], armL: [64, 8, 0] };
-    const p = cyc < 0.55 ? mix(down, up, smooth(cyc / 0.55)) : mix(up, down, smooth((cyc - 0.55) / 0.25));
-    const j = fig(g, 700, GY, 420, p, 'work1');
-    const t = tool(g, j.elbowR, j.handR, 120, '#6a4a2a', 10);
-    rect(g, '#2a2a2e', t.tip[0] - 22, t.tip[1] - 16, 44, 32);
-    rect(g, '#8a6a40', 880, 1000, 18, 90);
+    // The man with the maul, driving a stake: every blow lands on it and sends it further in.
+    const H = 420, X = 640, T = 1.4, n = Math.floor(u / T), c = u - n * T, len = 0.42;
+    const sunk = (k) => Math.max(0.1, 0.34 - 0.04 * k), top = c < 0.86 ? sunk(n) : lerp(sunk(n), sunk(n + 1), smooth((c - 0.86) / 0.05));
+    const hit = { butt: [0.1, top + 0.37], ang: 40, lean: 30, hip: 0.44 }, high = { butt: [-0.02, 0.9], ang: -104, lean: -6, hip: 0.465 };
+    const k = c < 0.55 ? smooth(c / 0.55) : c < 0.72 ? 1 : c < 0.86 ? 1 - ((c - 0.72) / 0.14) ** 2 : 0;
+    const m = mix(hit, high, k), ar = m.ang * Math.PI / 180, head = [m.butt[0] + len * Math.cos(ar), m.butt[1] - len * Math.sin(ar)];
+    rect(g, '#8a6a40', X + 0.42 * H - 11, GY - top * H, 22, top * H + 6); rect(g, '#6a4e2c', X + 0.42 * H - 13, GY - top * H, 26, 8);
+    ell(g, '#5a4a2a', X + 0.42 * H, GY + 4, 46, 9);
+    const w = wield(crouch(m.lean, m.hip), X, GY, H, 1, head, m.ang, len, [0.04, 0.36]);
+    fig(g, X, GY, H, w.pose, 'work1');
+    seg(g, '#6a4a2a', 10, w.butt, w.tip);
+    g.save(); g.translate(w.tip[0], w.tip[1]); g.rotate(ar); rect(g, '#2a2a2e', -20, -34, 40, 68); g.restore();
+    if (c > 0.86 && c < 1.06) {   // the blow: chips and dust off the top of the stake
+      const q = (c - 0.86) / 0.2, sx = X + 0.42 * H, sy = GY - top * H;
+      for (let i = 0; i < 7; i++) { const a2 = -Math.PI * (0.08 + 0.84 * i / 6), r0 = 26 + 60 * q, r1 = r0 + 26 * (1 - q); seg(g, `rgba(255,240,200,${1 - q})`, 5, [sx + Math.cos(a2) * r0, sy + Math.sin(a2) * r0 * 0.7], [sx + Math.cos(a2) * r1, sy + Math.sin(a2) * r1 * 0.7]); }
+      ell(g, `rgba(150,130,90,${0.5 * (1 - q)})`, sx, GY, 50 + 50 * q, 14 + 10 * q);
+    }
   },
 
   // A boiler: the fire under it is kept fed with coal.
@@ -322,14 +450,8 @@ export const SCENES = {
     // The engine's flywheel turning beside it.
     const a = u * 2.2; ell(g, '#2a2a2e', 220, 620, 150, 150); ell(g, '#3a2c24', 220, 620, 124, 124);
     for (let k = 0; k < 6; k++) seg(g, '#2a2a2e', 14, [220, 620], [220 + 130 * Math.cos(a + (k * TAU) / 6), 620 + 130 * Math.sin(a + (k * TAU) / 6)]);
-    ell(g, '#141010', 400, 1090, 120, 40);   // the coal heap
-    const cyc = (u % 2.4) / 2.4;
-    const scoop = { ...STAND, lean: 44, curl: 10, armR: [54, 8, 0], armL: [30, 8, 20] }, lift = { ...STAND, lean: 12, armR: [70, 8, 10], armL: [40, 8, 50] }, toss = { ...STAND, lean: 22, armR: [88, 8, 0], armL: [70, 8, 10] };
-    const p = keyed(cyc * 2.4, [[0, lift], [0.4, scoop], [1.0, scoop], [1.5, lift], [1.9, toss], [2.4, lift]], 0.4);
-    const j = fig(g, 250, GY, 420, p, 'work4');
-    const loaded = cyc * 2.4 > 0.9 && cyc * 2.4 < 1.9;
-    const t = shovel(g, j, 90, loaded ? '#141010' : null);
-    for (let k = 0; k < 6; k++) { const q = arc(cyc * 2.4, 1.85 + k * 0.02, 0.3, t.tip, [640 + k * 10, 1000], 30); if (q) ell(g, '#141010', q[0], q[1], 9, 7); }
+    poly(g, '#141010', [[370, 1094], [430, 1040], [500, 1020], [560, 1046], [600, 1094]]);   // the coal heap
+    digger(g, 290, GY, 420, 1, 'work4', u, '#141010', [660, 1000]);
   },
 
   // 1860: a few small wells flowed on their own. Nobody was worried.
@@ -406,13 +528,13 @@ export const SCENES = {
       chair(g, x0 - dir * 30 * k, GY, dir);
       const x = x0 + tr * 640;
       if (x > 1200) continue;
-      const pose = k < 1 ? mix(face({ ...SIT, lean: 6 }, dir), run(0), k) : run(tr * 2.4);
+      const pose = k < 1 ? mix(face({ ...SIT, lean: 6 }, dir), run(0), k) : run(steps(tr * 640, H, RUN));
       fig(g, 0, 0, H, pose, who, { hipAt: [x, lerp(seat, GY - hipUp(pose, H), k)] });
     }
     // Dimick finishes where he is, then gets up and follows.
     const d = smooth((u - 5.4) / 1.0), tw = Math.max(0, u - 6.4);
     chair(g, 180, GY, 1);
-    const pose = d < 1 ? mix({ ...SIT, lean: 6, armR: [20, 8, 60] }, STAND, d) : walk(tw * 1.5);
+    const pose = d < 1 ? mix({ ...SIT, lean: 6, armR: [20, 8, 60] }, STAND, d) : walk(steps(tw * 150, H));
     fig(g, 0, 0, H, pose, 'dimick', { hipAt: [180 + tw * 150, lerp(seat, GY - hipUp(pose, H), d)] });
   },
 
@@ -438,7 +560,7 @@ export const SCENES = {
       const tt = u - t0; if (tt < 0) continue;
       const x = -120 + tt * 260, bx = x + 0.42 * H, r = 0.12 * H;
       rollBarrel(g, bx, GY + 6, r, tt * 260 / r);
-      let p = { ...walk(tt * 2.2, 34), armR: [80, 8, 10], armL: [74, 8, 10] };
+      let p = { ...walk(steps(tt * 260, H), 34), armR: [80, 8, 10], armL: [74, 8, 10] };
       p = reach(p, 'R', [bx - r * 0.5, GY - r * 1.7], x, GY, H); p = reach(p, 'L', [bx - r * 0.7, GY - r * 1.4], x, GY, H);
       fig(g, x, GY, H, p, who);
     }
@@ -469,60 +591,62 @@ export const SCENES = {
 
   // Rouse runs for the ravine and throws his papers and wallet clear. c.run: when he starts to run.
   rouserun(g, u, c) {
-    const r0 = c.run, tr = Math.max(0, u - r0), speed = (t) => 520 * smooth(t / 0.5);
-    const scroll = tr > 0 ? 520 * Math.max(0, tr - 0.25) : 0;
+    const r0 = c.run, tr = Math.max(0, u - r0), dist = (t) => RUN_V * ramp(t - r0);
+    const scroll = dist(u);
     nightFireBg(g, u, scroll);
     const H = 420, x = 560;
     let p;
     if (u < r0) p = { ...STAND, yaw: -50, lean: -4, curl: -4, armR: [10, 12, 10], armL: [-6, 12, 10] };
-    else if (u < r0 + 0.35) p = mix({ ...STAND, yaw: -50 }, run(0), smooth((u - r0) / 0.35));
-    else p = run(tr * 2.6);
+    else if (u < r0 + 0.35) p = mix({ ...STAND, yaw: -50 }, run(steps(scroll, H, RUN)), smooth((u - r0) / 0.35));
+    else p = run(steps(scroll, H, RUN));
     const pull = c.throw - 1.2, thr = c.throw;
     if (u > pull && u < thr) { const m = stick(null, x, GY, H, p, '#000', { measure: true }); p = reach(p, 'R', [m.neck[0] + 10, m.neck[1] + 70], x, GY, H); }
     else if (u >= thr && u < thr + 0.35) p = { ...p, armR: [160 - 120 * smooth((u - thr) / 0.35), 14, 10] };
     const j = fig(g, x, GY, H, p, 'rouse');
     if (u > pull + 0.4 && u < thr + 0.12) { rect(g, '#d8ccb0', j.handR[0] - 14, j.handR[1] - 10, 30, 22); rect(g, '#3a2414', j.handR[0] - 6, j.handR[1] + 6, 24, 14); }
     for (const [dx, col, w, h] of [[300, '#d8ccb0', 34, 24], [380, '#3a2414', 26, 16]]) {
-      const land = thr + 1.1, worldX = x + dx + scroll + (u > land ? 0 : 0);
       const q = arc(u, thr + 0.1, 1.0, [x + 30, j.handR[1]], [x + dx, GY + 8], 220);
       if (q) rect(g, col, q[0] - w / 2, q[1] - h / 2, w, h);
-      else if (u > thr + 1.1) { const sx = x + dx - (scroll - (520 * Math.max(0, thr + 1.1 - r0 - 0.25))); rect(g, col, sx - w / 2, GY + 8 - h / 2, w, h); }
+      else if (u > thr + 1.1) { const sx = x + dx - (scroll - dist(thr + 1.1)); rect(g, col, sx - w / 2, GY + 8 - h / 2, w, h); }
     }
+    nightFireFg(g, u, scroll);
   },
 
   // He falls, pushes his face into the mud, gets up, runs, falls again.
   falls(g, u, c) {
-    const H = 420, x0 = 560, g1 = 0.35, up = c.gets, again = c.again;
-    // Distance run: runs until he falls, again between getting up and falling again.
-    const runFor = (a, b) => Math.max(0, Math.min(u, b) - a);
-    const scroll = 520 * (runFor(0, g1) + runFor(up + 0.5, again + 0.15)) + 9000;
-    nightFireBg(g, u, scroll, 40);
+    const H = 420, x0 = 560, g1 = 0.35, up = c.gets, again = c.again, go = up + 0.3;
+    // Ground covered: he runs until he falls, and again between getting up and falling again; a fall carries on a little.
+    const d1 = RUN_V * g1, d2 = RUN_V * ramp(again - go, 0.4);
+    const dist = Math.min(u, g1) * RUN_V + RUN_V * coast(u - g1) + RUN_V * ramp(Math.min(u, again) - go, 0.4) + RUN_V * coast(u - again);
+    nightFireBg(g, u, dist, 330, 9000);
     const ground = GY + 4, lie = { ...LIE, yaw: 90, armR: [160, 10, 30], armL: [150, 10, 40], legR: [4, 6, 10], legL: [-6, 6, 20] };
-    const hipStand = GY - hipUp(run(0), H), hipLie = ground - 0.07 * H;
+    const gait = (d) => run(steps(d, H, RUN)), hipOf = (p) => GY - (p.air || 0) * H - hipUp(p, H), hipLie = ground - 0.07 * H;
     let pose, hip, rot;
-    const fallAt = (t0) => { const k = smooth((u - t0) / 0.45); pose = mix(run(t0 * 2.6), lie, k); hip = [x0 + 60 * k, lerp(hipStand, hipLie, k)]; rot = 86 * k; };
-    if (u < g1) { pose = run(u * 2.6); hip = [x0, hipStand]; rot = 0; }
-    else if (u < up) { fallAt(g1); if (u > g1 + 1.0 && u < up - 0.4) pose = { ...pose, curl: 10 + 6 * Math.sin(u * 5), armR: [120, 30, 80], armL: [120, 30, 80] }; }
+    const fallAt = (t0, d0) => { const k = smooth((u - t0) / 0.45), from = gait(d0); pose = mix(from, lie, k); hip = [x0 + 60 * k, lerp(hipOf(from), hipLie, k)]; rot = 86 * k; };
+    if (u < g1) { pose = gait(dist); hip = [x0, hipOf(pose)]; rot = 0; }
+    else if (u < up) { fallAt(g1, d1); if (u > g1 + 1.0 && u < up - 0.4) pose = { ...pose, curl: 10 + 6 * Math.sin(u * 5), armR: [120, 30, 80], armL: [120, 30, 80] }; }
     else if (u < up + 0.5) {
       const k = smooth((u - up) / 0.5), kneel = { ...STAND, lean: 30, legR: [70, 6, 120], legL: [10, 6, 80], armR: [60, 10, 20], armL: [40, 10, 30] };
-      pose = k < 0.5 ? mix(lie, kneel, k * 2) : mix(kneel, run(0), k * 2 - 1);
-      hip = [x0 + 60 * (1 - k), lerp(hipLie, hipStand, k)]; rot = 86 * (1 - k);
-    } else if (u < again) { pose = run((u - up) * 2.6); hip = [x0, hipStand]; rot = 0; }
-    else fallAt(again);
+      const to = gait(dist - d1 - RUN_V * 0.16);
+      pose = k < 0.5 ? mix(lie, kneel, k * 2) : mix(kneel, to, k * 2 - 1);
+      hip = [x0 + 60 * (1 - k), lerp(hipLie, hipOf(to), k)]; rot = 86 * (1 - k);
+    } else if (u < again) { pose = gait(dist - d1 - RUN_V * 0.16); hip = [x0, hipOf(pose)]; rot = 0; }
+    else fallAt(again, d2);
     if (u > g1 + 0.35 && u < up + 0.2) ell(g, '#0c0605', x0 + 220, GY + 6, 120, 12);
     fig(g, 0, 0, H, pose, 'rouse', { hipAt: hip, rot });
+    nightFireFg(g, u, dist, 9000);
   },
 
   // Two men go in after him and drag him out by the arms.
   drag(g, u) {
-    nightFireBg(g, u, 9600 + 90 * Math.max(0, u - 1.6), 0);
+    nightFireBg(g, u, 90 * Math.max(0, u - 1.6), 1150, 9600);
     const H = 420, pull = Math.max(0, u - 1.6) * 90;
     const rp = { ...LIE, yaw: 90, armR: [172, 8, 0], armL: [168, 8, 0], legR: [2, 6, 8], legL: [-4, 6, 16] };
     const rot = 86 - 14 * smooth((u - 1.6) / 0.6);
     const R = fig(g, 0, 0, H, rp, 'rouse', { hipAt: [190 + pull, GY - 0.07 * H - 30 * smooth((u - 1.6) / 0.6)], rot, measure: true });
     for (const [k, who, H2, dx, ph] of [[1, 'work2', 400, 70, 0.3], [0, 'work1', 420, 20, 0]]) {
-      const arrive = smooth(u / 1.3), x = lerp(1200, R.handR[0] + 100 + dx, arrive);
-      let p = arrive < 1 ? face(run(u * 2.4 + ph), -1) : face({ ...walk(-(u - 1.6) * 1.1 + ph, -16) }, -1);
+      const arrive = smooth(u / 1.3), x = lerp(1300, R.handR[0] + 100 + dx, arrive);
+      let p = arrive < 1 ? face(run(steps(1300 - x, H2, RUN) + ph), -1) : face(walk(-steps(pull, H2, 0.4) + ph, -16, 0.4), -1);
       if (u > 1.2) { p = reach(p, 'R', R.handR, x, GY, H2); p = reach(p, 'L', R.handL, x, GY, H2); }
       if (k === 1) fig(g, x, GY, H2, p, who);
       else { fig(g, 0, 0, H, rp, 'rouse', { hipAt: [190 + pull, GY - 0.07 * H - 30 * smooth((u - 1.6) / 0.6)], rot }); fig(g, x, GY, H2, p, who); }
@@ -538,12 +662,9 @@ export const SCENES = {
     ell(g, '#3a2c1e', 420, 1060, 260 * m, 160 * m); rect(g, '#4a3a28', 0, 1060, 1080, 40);
     derrick(g, 420, 1060 - 140 * m, 260, '#1e1612', 7);
     for (let k = 0; k < 6; k++) { const a = ((u * 0.4 + k / 6) % 1); ell(g, `rgba(80,80,84,${0.5 * (1 - a)})`, 420 + 40 * Math.sin(k * 2 + u), 900 - a * 600, 40 + a * 70, 30 + a * 50); }
-    const cycle = (t) => { const c = (t % 2.2); const dig = { ...STAND, lean: 46, curl: 10, armR: [50, 8, 0], armL: [26, 8, 30] }, lift = { ...STAND, lean: 14, armR: [70, 8, 10], armL: [44, 8, 50] }, toss = { ...STAND, lean: 18, armR: [96, 8, 0], armL: [70, 8, 10] }; return keyed(c, [[0, lift], [0.4, dig], [0.9, dig], [1.4, lift], [1.75, toss], [2.2, lift]], 0.4); };
     for (const [x, y, H, dir, who, ph] of [[640, 1050, 300, -1, 'work4', 0.7], [150, GY, 400, 1, 'work2', 1.3], [800, GY, 420, -1, 'work1', 0]]) {
-      const t = u + ph, p = face(cycle(t), dir), j = fig(g, x, y, H, p, who);
-      const c = t % 2.2;
-      const tt = shovel(g, j, 0.22 * H, c > 0.9 && c < 1.75 ? '#3a2c1e' : null, 0.022 * H);
-      for (let k = 0; k < 5; k++) { const q = arc(c, 1.7 + k * 0.02, 0.5, tt.tip, [420 + (k - 2) * 30 + dir * 40, 940], 60); if (q) ell(g, '#3a2c1e', q[0], q[1], 10, 8); }
+      poly(g, '#3a2c1e', [[x + dir * 0.2 * H, y + 4], [x + dir * 0.36 * H, y - 0.13 * H], [x + dir * 0.52 * H, y - 0.17 * H], [x + dir * 0.7 * H, y + 4]]);
+      digger(g, x, y, H, dir, who, u + ph, '#3a2c1e', [420 + dir * -60, 960], [0.5, 0.66, -32, 30, 0]);
     }
   },
 
@@ -558,6 +679,7 @@ export const SCENES = {
   gentlemen(g, u) {
     nightFireBg(g, u, 0);
     carry(g, u, 20, 1400, 99, 0.7);
+    nightFireFg(g, u, 0);
   },
 
   // Water from a spoon; a man writing down the will.
@@ -678,7 +800,7 @@ export const SCENES = {
     rect(g, '#5a6470', 470, 820, 140, 160);
     rect(g, '#6a9a48', 0, 980, 1080, 940); rect(g, '#c8bca0', 0, 1060, 1080, 60);
     pines(g, 6, 980, 990, 120, 180, '#3a6a34', 12);
-    const x = 140 + u * 70, ph = u * 1.0;
+    const x = 140 + u * 70, ph = steps(u * 70, 410);
     // Wheelchair and the person in it, pushed by a carer.
     const wx = x + 230;
     ell(g, '#2a2a2e', wx, GY - 50, 50, 50); ell(g, '#d8d4cc', wx, GY - 50, 38, 38); ell(g, '#2a2a2e', wx + 90, GY - 18, 18, 18);
@@ -688,10 +810,9 @@ export const SCENES = {
     p = reach(p, 'R', [wx - 22, GY - 240], x, GY, 410); p = reach(p, 'L', [wx - 18, GY - 236], x, GY, 410);
     fig(g, x, GY, 410, p, 'carer');
     // A child kicks a ball and runs after it.
-    const kick = (t) => Math.exp(-(((t % 2.6) - 0.3) ** 2) * 60);
-    const cx = 760 + 40 * Math.sin(u * 0.5), k = kick(u);
-    fig(g, cx, GY, 240, { ...run(u * 2.2), legR: [lerp(run(u * 2.2).legR[0], 70, k), 6, 0], air: 0 }, 'child');
-    const bt = (u % 2.6), bx = cx + 60 + bt * 70, by = GY - 18 - Math.abs(Math.sin(bt * 3)) * 80 * Math.exp(-bt);
+    const cx = 380 + u * 250;
+    fig(g, cx, GY, 240, run(steps(u * 250, 240, 1.0), 1.0), 'child');
+    const bt = (u % 2.6), bx = cx + 110 + 40 * Math.sin(u * 2.4), by = GY - 18 - Math.abs(Math.sin(bt * 3)) * 80 * Math.exp(-bt);
     ell(g, '#f0f0f0', bx, by, 18, 18); ell(g, '#d04030', bx - 5, by - 4, 6, 6);
   },
 };
@@ -717,8 +838,9 @@ function carry(g, u, x0, x1, tEnd, speed = 1) {
   fig(g, 0, 0, 380, { ...LIE, yaw: -90, legR: [6, 6, 14], legL: [10, 6, 20], armR: [24, 8, 10], armL: [30, 8, 10] }, 'rouse', { hipAt: rh, rot: 90 });
   for (const [x, who, ph, grip] of men.slice(0, 1)) drawCarrier(x, who, ph, grip);
   function drawCarrier(x, who, ph, grip) {
-    let p = walking ? walk(u * 1.4 * speed + ph, 8) : { ...STAND, lean: lerp(8, 30, lower) };
+    let p = walking ? walk(steps(u * 170 * speed, H) + ph, 8) : { ...STAND, lean: lerp(8, 30, lower) };
     p = reach(p, 'R', grip, x, GY, H); p = reach(p, 'L', [grip[0] - 10, grip[1] + 4], x, GY, H);
     fig(g, x, GY, H, p, who);
   }
 }
+export const GAIT = { walk, run, steps, WALK, RUN, wield, crouch, digAt };
