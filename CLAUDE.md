@@ -67,8 +67,11 @@ The 15 s film (`src/film.js`, sample in `three_studio/samples/`) is published an
 Rules set by the operator:
 
 - Merge to main after every commit (deploy skill, `DEPLOY_VERIFY=".venv/bin/python -m pytest -q"`, never pipe its output).
-- Infographic style only: machines, cross-sections, counts, charts, maps, objects. No rigged human figures;
-  the drama cut (`src/drama.js`, `src/actor.js`) was rejected for that and is kept only as a code pattern.
+- Infographic style: machines, cross-sections, counts, charts, maps, objects. People are allowed only as plain
+  all-white low-poly figures doing simple repeated gestures (`src/long_kit.js`); no costumed or acted characters,
+  which is what got the drama cut (`src/drama.js`) rejected.
+- Keep it moving: no view held longer than about 5 s without action or a cut. Populate sets with cheap scenery noise
+  (trees, rocks, grass, smoke, birds, background people).
 - No on-screen stand-ins for text (dashes for handwriting read as fake). Show real words or show nothing.
 - Captions sit at 68% of frame height; keep every shot's subject above that line.
 - Lock the script before generating narration. Scripts live in `three_studio/scripts/` with their sources and
