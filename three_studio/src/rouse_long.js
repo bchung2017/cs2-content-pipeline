@@ -641,6 +641,66 @@ function hotelSet(aspect, cue, gltf) {
   };
 }
 
+// What else stood on that acre. Henry (1873): "two wells and their tankage, a barn and a large number of barrels of oil",
+// and above the well, against the foot of the hill, "two long tiers of barrels" with a gap "from which two or three
+// had been taken". burnt: the same things after three days of fire.
+const SITE = { well2: [22, -5], tanks2: [[28, -9, 1.5], [30.5, -4.2, 1.3]], barn: [-25, 7], tiers: [-15, 13, -13.5], gap: [7, 10] };
+function site(scene, burnt = false) {
+  const g = new THREE.Group(); scene.add(g);
+  const wood = flat(burnt ? 0x1a1412 : 0x5d4329), dark = flat(burnt ? 0x120e0c : 0x33261a), cask = flat(burnt ? 0x15100e : 0x6a4422);
+  const rand = rng(1873);
+  const post = (x, z, h, lean, thick = 0.3) => { const m = box(g, wood, thick, h, thick, x, h / 2 - 0.1, z); m.rotation.set(lean * (rand() - 0.5), 0, lean * (rand() - 0.5)); return m; };
+  const [wx, wz] = SITE.well2;
+  if (!burnt) { const d = derrick(); d.position.set(wx, 0, wz); d.scale.setScalar(0.9); g.add(d); }
+  else for (const [dx, dz, h] of [[-2, -2, 3.6], [2, -2, 1.4], [2, 2, 2.6], [-2, 2, 0.8]]) post(wx + dx, wz + dz, h, 0.7);
+  for (const [x, z, r] of SITE.tanks2) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, burnt ? 0.8 : 2.3, 10, 1, burnt), burnt ? new THREE.MeshLambertMaterial({ color: 0x15100e, flatShading: true, side: THREE.DoubleSide }) : wood);
+    t.position.set(x, burnt ? 0.4 : 1.15, z); g.add(t);
+  }
+  const [bx, bz] = SITE.barn;
+  if (!burnt) {
+    box(g, wood, 9, 4.4, 6.5, bx, 2.2, bz);
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 4.4, 2.6, 4, 1), dark); roof.scale.set(1.45, 1, 1.05); roof.rotation.y = Math.PI / 4; roof.position.set(bx, 5.7, bz); g.add(roof);
+    box(g, dark, 2.6, 3.2, 0.1, bx, 1.6, bz + 3.28);
+  } else {
+    for (const [dx, dz, h] of [[-4.3, -3.1, 3.8], [4.3, -3.1, 2.2], [4.3, 3.1, 3.1], [-4.3, 3.1, 1.2], [0, -3.1, 2.8], [0, 3.1, 0.9]]) post(bx + dx, bz + dz, h, 0.35, 0.35);
+    for (let i = 0; i < 7; i++) { const m = box(g, wood, 0.3, 0.3, 3 + rand() * 3, bx - 3.5 + rand() * 7, 0.2 + rand() * 0.3, bz - 2 + rand() * 4); m.rotation.y = rand() * 3; }
+  }
+  // The tiers: barrels on their sides, two rows and a row on top of them.
+  const [x0, x1, tz] = SITE.tiers, lying = new THREE.CylinderGeometry(0.5, 0.5, 1.2, 9).rotateX(Math.PI / 2), list = [];
+  for (let x = x0; x <= x1; x += 1.02) {
+    const inGap = x > SITE.gap[0] && x < SITE.gap[1];
+    for (const [dz, dy, dx] of [[0, 0.5, 0], [-1.25, 0.5, 0], [-0.62, 1.37, 0.51]]) {
+      if (inGap && dy > 1) continue;
+      if (burnt && rand() < 0.45) continue;
+      list.push([x + dx, dy - (burnt ? 0.15 : 0), tz + dz]);
+    }
+  }
+  let li = 0;
+  scatter(g, lying, cask, list.length, () => { const q = list[li++]; return [q[0], q[1], q[2], 1]; }, 77, false);
+  claimBox(scene, wx, wz, 5, 5); for (const [x, z, r] of SITE.tanks2) claim(scene, x, z, r + 0.3);
+  claimBox(scene, bx, bz, 10, 7.5); claimBox(scene, (x0 + x1) / 2, tz - 0.6, x1 - x0 + 2, 3.2);
+  return g;
+}
+// Fire on things: spots [x, y, z, radius, height, blobs]. on(t) says how hard each burns (0 hides it).
+const FLAME = [[1.0, 0.95, 0.62], [1.0, 0.55, 0.07], [0.72, 0.1, 0.02]];
+function flames(scene, spots, seed = 5) {
+  const rand = rng(seed), geo = facetedBlob(rand, 0), parts = [];
+  spots.forEach((sp, k) => { for (let i = 0; i < sp[5]; i++) parts.push({ k, a: rand() * 6.28, r: Math.sqrt(rand()), life: 0.6 + rand() * 0.7, off: rand() * 2, size: 0.5 + rand() * 0.6, spin: rand() * 6 }); });
+  const draw = blobSet(scene, parts.length, geo, (i, t, o) => {
+    const p = parts[i], [x, y, z, rad, h] = spots[p.k], level = draw.level(p.k, t);
+    if (level <= 0) return;
+    const age = (t + 50 + p.off) % p.life, k = age / p.life, r = p.r * rad * (1 - 0.5 * k);
+    o.pos.set(x + Math.cos(p.a + age) * r + 0.3 * h * k * k, y + h * level * k * (0.5 + 0.5 * p.size), z + Math.sin(p.a + age) * r);
+    o.rot.set(p.spin + age * 3, p.spin, age * 2);
+    o.scale = p.size * Math.min(4.2, 0.35 + 0.25 * h) * (1 - 0.8 * k) * Math.min(1, level * 1.5);
+    const c = k < 0.4 ? [FLAME[0], FLAME[1], k / 0.4] : [FLAME[1], FLAME[2], (k - 0.4) / 0.6];
+    o.color.setRGB(lerp(c[0][0], c[1][0], c[2]), lerp(c[0][1], c[1][1], c[2]), lerp(c[0][2], c[1][2], c[2]));
+  });
+  draw.level = () => 1;
+  return draw;
+}
+
 // What rouse_fire.js stands in its yard: the derrick, the engine house, two tanks.
 function claimYard(scene) {
   claimBox(scene, 0, 0, 5, 5); claimBox(scene, -9.5, -2, 5.4, 4.4); claim(scene, 8.5, -3.5, 2); claim(scene, 12.2, 0.4, 1.7);
@@ -690,6 +750,32 @@ function wellSet(aspect, cue, gltf) {
   const mud = new THREE.Mesh(new THREE.CircleGeometry(3.5, 10), flat(0x1e1610)); mud.rotation.x = -Math.PI / 2; mud.position.set(3.5, 0.06, 30); scene.add(mud);
   // Scenery: trees on the slopes, stumps and rocks, barrels by the tanks, birds before the fire.
   claimYard(scene); claim(scene, 3.5, 30, 3.6);   // the mud the wallet lands in
+  site(scene);
+  // Everything on the acre alight at once, and the ground with it; the well itself a jet twice the derrick's height.
+  const [tx0, tx1, tz] = SITE.tiers, groundRand = rng(418);
+  const spots = [[SITE.well2[0], 1, SITE.well2[1], 2.2, 15, 34], ...SITE.tanks2.map(([x, z, r]) => [x, 2.2, z, r, 7, 14]), [8.5, 2.3, -3.5, 1.7, 8, 16], [12.2, 2.3, 0.4, 1.4, 7, 14],
+    [SITE.barn[0], 4.5, SITE.barn[1], 4, 10, 34], [-9.5, 3.5, -2, 2.6, 8, 20],
+    ...Array.from({ length: 8 }, (_, i) => [lerp(tx0, tx1, (i + 0.5) / 8), 1.6, tz - 0.6, 1.8, 6, 9, 1]), [9, 0.8, 5.5, 4, 6, 20],
+    ...Array.from({ length: 26 }, () => { const a = groundRand() * 6.28, d = 5 + groundRand() * 24; return [Math.cos(a) * d, 0.1, Math.sin(a) * d * 0.8 + 3, 1.6 + groundRand() * 2, 2 + groundRand() * 3.5, 7]; }),
+    [0, 6, 0, 2.2, 26, 70], [0, 1, 0, 4.5, 9, 40]];
+  const burn = flames(scene, spots, 419);
+  burn.level = (k, t) => {   // the barrel tiers catch last, from the well end outward
+    const t0 = spots[k][6] ? cue.tiers + 0.5 * (k - tier0) : cue.ignite + 0.02 * k;
+    return t < t0 || t > cue.out ? 0 : smooth((t - t0) / 0.5) * (1 - 0.6 * smooth((t - cue.out + 6) / 6));
+  };
+  const tier0 = spots.findIndex((sp) => sp[6]);
+  const fall = Array.from({ length: 70 }, () => ({ a: rand() * 6.28, v: 5 + rand() * 9, vy: 2 + rand() * 9, off: rand() * 3, y0: 14 + rand() * 12 }));
+  const updateFall = blobSet(scene, fall.length, geo, (i, t, o) => {   // burning oil thrown out of the column, falling in arcs
+    if (t < cue.ignite + 0.6 || t > cue.out) return;
+    const p = fall[i], age = (t + p.off) % 3, y = p.y0 + p.vy * age - 4.9 * age * age;
+    if (y < 0.2) return;
+    o.pos.set(Math.cos(p.a) * p.v * age, y, Math.sin(p.a) * p.v * age); o.scale = 0.32; o.color.setRGB(1, 0.75 - 0.15 * age, 0.2);
+  });
+  const lights = [[SITE.well2[0], 6, SITE.well2[1]], [SITE.barn[0], 6, SITE.barn[1]], [0, 3, 14]].map(([x, y, z]) => { const l = new THREE.PointLight(0xff7a20, 0, 0, 1.5); l.position.set(x, y, z); scene.add(l); return l; });
+  // The creek, on the far side from the hill.
+  const creek = new THREE.Mesh(new THREE.PlaneGeometry(500, 26), new THREE.MeshBasicMaterial({ color: 0x1a1626 })); creek.rotation.x = -Math.PI / 2; creek.position.set(0, 0.12, 66); scene.add(creek);
+  const shine = Array.from({ length: 16 }, (_, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(5 + (i % 4) * 2, 0.5), new THREE.MeshBasicMaterial({ color: 0xff7a28, transparent: true, opacity: 0 })); m.rotation.x = -Math.PI / 2; m.position.set(-30 + i * 4.1 + (i % 3) * 2, 0.16, 56 + (i * 7) % 18); scene.add(m); return m; });
+  claimBox(scene, 0, 66, 500, 27);
   forest(scene, 120, (r) => { const a = Math.PI * (1.05 + r() * 0.9), d = 40 + r() * 70; return [Math.cos(a) * d, Math.sin(a) * d - 20]; }, { size: [5, 10], seed: 71, color: 0x24331e });
   clutter(scene, (r) => { const a = r() * 6.28, d = 6 + r() * 40; return [Math.cos(a) * d, Math.sin(a) * d * 0.8 + 6]; }, { rocks: 50, tufts: 300, bushes: 25, seed: 72, grass: 0x4a5228 });
   scatter(scene, GEO.stump, flat(0x4a3424), 30, (r) => [(r() - 0.5) * 60, 0, -8 - r() * 25, 1.6], 73);
@@ -704,12 +790,15 @@ function wellSet(aspect, cue, gltf) {
   return {
     scene, camera,
     update(T, key, u, dur) {
-      b.update(T); updateSmoke(T); updateEmbers(T);
+      b.update(T); updateSmoke(T); updateEmbers(T); burn(T); updateFall(T);
+      const alight = T > cue.ignite && T < cue.out ? 1 + 0.15 * Math.sin(T * 31) + 0.1 * Math.sin(T * 47 + 1) : 0;
+      lights.forEach((l, i) => { l.intensity = 160 * alight * (1 + 0.1 * Math.sin(T * 23 + i * 2)); });
+      shine.forEach((m, i) => { m.material.opacity = alight ? 0.35 + 0.25 * Math.sin(T * 3 + i * 1.7) : 0; });
       updateBirds(T < cue.ignite ? T : -1e4); onlookers(T); watchers(T);
       firebox.visible = T < cue.ignite;
       firebox.material.opacity = 0.75 + 0.2 * Math.sin(T * 9);
       boilerTag.visible = key === 'boiler' && u > 0.5;
-      heightTag.visible = key === 'column' && u > 0.6;
+      heightTag.visible = key === 'column' && u > 0.6 && u < dur * 0.5;
       acreTag.visible = key === 'acre' && u > 0.8;
       wallet.visible = T > cue.wallet;
       wallet.position.set(3.2, 0.12, 30); wallet.rotation.set(0, 2, 0);
@@ -723,6 +812,13 @@ function wellSet(aspect, cue, gltf) {
       else if (key === 'acre' || key === 'column') orbit(camera, V(0, key === 'column' ? 18 : 10, 0), lerp(105, 96, push), 0.08, 0.08, 0.3);
       else if (key === 'arrive') orbit(camera, V(0, 4, 8), lerp(44, 40, push), 0.6, 0.1, 0.35);
       else if (key === 'wallet') orbit(camera, V(2.6, 0.4, 29), lerp(10, 9, push), 0.1, 0.22, 0.5);
+      else if (key === 'quiet') orbit(camera, V(0, 5, 0), lerp(46, 40, push), -0.5, 0.12, 0.3);
+      else if (key === 'burnyard') orbit(camera, V(18, 5, -4), lerp(52, 44, push), -0.35, 0.12, 0.3);
+      else if (key === 'barn') orbit(camera, V(-20, 4, 4), lerp(44, 38, push), 0.5, 0.1, 0.3);
+      else if (key === 'tiers') orbit(camera, V(0, 1, -11), lerp(24, 20, push), 2.7, 0.5, 0.3);
+      else if (key === 'edge') orbit(camera, V(6, 3, 12), lerp(34, 30, push), 0.9, 0.05, 0.3);
+      else if (key === 'near') orbit(camera, V(0, 7, 0), lerp(54, 48, push), 0.5, 0.1, 0.3);
+      else if (key === 'creekside') orbit(camera, V(0, 9, 0), lerp(98, 92, push), 0.0, 0.035, 0.3);
       else orbit(camera, V(0, 14, 0), lerp(120, 110, push), -0.15, 0.12, 0.3);   // burning, wide
       camera.position.x += shake * Math.sin(T * 53); camera.position.y += shake * Math.sin(T * 71 + 1);
       fit([boilerTag, heightTag, acreTag], camera);
@@ -736,10 +832,14 @@ function afterSet(aspect, cue, gltf) {
   const { scene } = b, camera = view(aspect, 3000);
   scene.traverse((m) => { if (m.isMesh && m.material.color && m.material.color.getHex() === 0x7a5632) m.material = flat(0x241a14); });
   const mound = new THREE.Mesh(new THREE.SphereGeometry(7, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), flat(0x3a2c1e));
-  scene.add(mound);
+  const day = new THREE.HemisphereLight(0xcfd8e8, 0x4a3c30, 0);
+  scene.add(mound, day);
   const flowTag = tag(scene, [['1,000 a day', GOLD, 1, 900], ['for one more week']], 0.08);
   flowTag.position.set(0, 14.5, 0);
   claimYard(scene); claim(scene, 0, 0, 7.3);   // the mound
+  site(scene, true);
+  const scorch = new THREE.Mesh(new THREE.CircleGeometry(40, 28), flat(0x16110f)); scorch.rotation.x = -Math.PI / 2; scorch.position.y = 0.07; scorch.scale.z = 0.8; scene.add(scorch);
+  const wisps = puffs(scene, [[SITE.well2[0], 1, SITE.well2[1]], [SITE.barn[0], 1, SITE.barn[1]], [28, 1, -9], [-4, 1, -13.5], [6, 1, -13.5]], { per: 6, rise: 2.2, size: 1.3, life: 4, shade: [0.3, 0.29, 0.29], seed: 85 });
   forest(scene, 80, (r) => { const a = Math.PI * (1.05 + r() * 0.9), d = 40 + r() * 70; return [Math.cos(a) * d, Math.sin(a) * d - 20]; }, { size: [5, 10], seed: 81, color: 0x1e2a18 });
   clutter(scene, (r) => { const a = r() * 6.28, d = 8 + r() * 36; return [Math.cos(a) * d, Math.sin(a) * d * 0.8 + 6]; }, { rocks: 60, tufts: 160, bushes: 10, seed: 82, grass: 0x3a3a22, stone: 0x3a3430 });
   scatter(scene, GEO.barrel, flat(0x1a1210), 30, (r) => [4 + r() * 12, 0, 2 + r() * 8, 1, 0.5 + r() * 0.5], 83);   // burnt barrels
@@ -751,10 +851,13 @@ function afterSet(aspect, cue, gltf) {
       // Stopped: freeze the flow by holding the well's clock before its start.
       b.update(key === 'stopped' ? cue.flow - 1 : T);
       mound.scale.set(1, key === 'buried' ? smooth(u / 2.5) * 0.6 + 0.001 : 0.25, 1);
-      smoke(key === 'buried' ? T : -100);
+      day.intensity = key === 'buried' ? 0.4 : 1.1;
+      smoke(key === 'buried' ? T : -100); wisps(key === 'acre' || key === 'barnleft' ? T : -100);
       flowTag.visible = key === 'flowing' && u > 0.8;
       const push = smooth(u / dur);
-      orbit(camera, V(0, 7, 0), lerp(58, 52, push), 0.2, 0.12, 0.3);
+      if (key === 'acre') orbit(camera, V(6, 2, -4), lerp(86, 74, push), -0.25, 0.2, 0.3);
+      else if (key === 'barnleft') orbit(camera, V(SITE.barn[0], 2, SITE.barn[1]), lerp(30, 26, push), 0.5, 0.12, 0.3);
+      else orbit(camera, V(0, 7, 0), lerp(58, 52, push), 0.2, 0.12, 0.3);
       fit([flowTag], camera);
     },
   };
@@ -780,20 +883,15 @@ function willSet(aspect, cue) {
   const waterTop = new THREE.Mesh(new THREE.CircleGeometry(0.1, 10), basic(0x9ac4dc)); waterTop.rotation.x = -Math.PI / 2; waterTop.position.set(0.52, 0.18, 0.45); scene.add(waterTop);
   // The lines, in the order they are spoken. A struck line stays, crossed through, with its correction under it.
   const ROWS = [
-    ['father', '$500 a year', 'to his father'],
-    ['friends', 'Debts cancelled', 'two friends'],
-    ['boy', '$500', 'to his hired boy'],
-    ['namesake', '$500', 'to a boy in Connecticut named after him'],
-    ['mare', 'His black mare', 'to a friend'],
-    ['eight', 'Clause 8: the rest', 'to Warren County, for its roads'],
-    ['half', 'Half for the roads,', 'half for the poor'],
-    ['mother', 'Burial', 'by the side of his mother'],
-    ['nineteen', 'Clause 19: $100 each', 'to the two men who carried him out'],
+    ['county', 'Most of what he owns', 'to Warren County, where he lived'],
+    ['roads', 'Half', 'for its roads'],
+    ['poor', 'Half', 'for its poor'],
+    ['clause', '19th.', 'Two gentlemen carried me out\nfrom the fire. I bequeath them\neach one hundred dollars.'],
   ];
   let drawn = '';
   function paint(T, lit) {
     const shown = ROWS.filter((r) => T >= cue[r[0]]).map((r) => r[0]);
-    const struck = T >= cue.half;
+    const struck = false;
     const key = shown.join() + struck + lit;
     if (key === drawn) return;
     drawn = key;
@@ -806,11 +904,10 @@ function willSet(aspect, cue) {
     let y = ROW0;
     for (const [id, a, b] of ROWS) {
       if (!shown.includes(id)) continue;
-      const glowRow = lit && id === 'nineteen';
+      const glowRow = false;
       if (glowRow) { g.fillStyle = '#ffd23f'; g.fillRect(50, y - 46, W - 100, ROW - 6); }
       g.fillStyle = '#2a1e14'; setFont(g, 50, 900); g.fillText(a, 90, y - 8);
-      setFont(g, 38, 700); g.fillStyle = '#5a4630'; g.fillText(b, 90, y + 38);
-      if (id === 'eight' && struck) { g.fillStyle = '#9a2418'; g.fillRect(84, y + 36, Math.min(W - 170, g.measureText(b).width + 16), 7); }
+      const big = id === 'clause'; setFont(g, big ? 48 : 38, 700); g.fillStyle = '#5a4630'; b.split('\n').forEach((t, k) => g.fillText(t, 90, y + (big ? 46 : 38) + k * 60));
       y += ROW;
     }
     tex.needsUpdate = true;
@@ -821,9 +918,9 @@ function willSet(aspect, cue) {
       paint(T, key === 'nineteen' && u > 0.8);
       lamp.intensity = 10 * (1 + 0.05 * Math.sin(T * 17));
       const push = smooth(u / dur);
-      if (key === 'close' || key === 'nineteen') {
-        const z = rowZ(key === 'close' ? 7 : 8), d = lerp(2.75, 2.6, push);
-        orbit(camera, V(-0.14, 0, z + 0.15 * 0.689 * d), d, 0, 1.5, 0);
+      if (key === 'clause') {
+        const z = rowZ(3.6), d = lerp(3.05, 2.9, push);
+        orbit(camera, V(-0.12, 0, z + 0.15 * 0.689 * d), d, 0, 1.5, 0);
       } else orbit(camera, V(0, 0, lerp(0.2, 0.17, push)), lerp(3.45, 3.3, push), 0, 1.5, 0);
     },
   };
@@ -1114,6 +1211,93 @@ function countySet(aspect, gltf) {
 }
 
 // ---- Flat graphics over the picture.
+// ---- 11. Where the dead had come from: Pennsylvania, New York and Michigan, raised from a plain table, with the
+// places Henry's list gives. Outlines are coarse; the places are where they are.
+const STATES = {
+  Pennsylvania: [[-80.52, 39.72], [-75.79, 39.72], [-75.41, 39.8], [-75.13, 39.88], [-74.72, 40.15], [-75.06, 40.42], [-75.19, 40.75], [-75.07, 40.98], [-74.7, 41.36],
+    [-75.05, 41.75], [-75.36, 42.0], [-79.76, 42.0], [-79.76, 42.27], [-80.52, 41.98]],
+  'New York': [[-79.76, 42.0], [-75.36, 42.0], [-75.05, 41.75], [-74.7, 41.36], [-73.9, 40.99], [-74.05, 40.6], [-73.7, 40.6], [-73.66, 41.0], [-73.5, 42.05], [-73.26, 42.75],
+    [-73.34, 45.01], [-74.7, 45.0], [-75.3, 44.8], [-76.3, 44.2], [-76.2, 43.55], [-77.0, 43.27], [-78.0, 43.37], [-79.07, 43.26], [-78.9, 42.88], [-79.76, 42.27]],
+  Michigan: [[-86.82, 41.76], [-83.45, 41.73], [-83.15, 42.05], [-82.42, 43.0], [-82.62, 43.85], [-83.0, 44.07], [-83.6, 43.6], [-83.9, 43.95], [-83.3, 44.35], [-83.3, 45.05],
+    [-84.1, 45.6], [-84.73, 45.78], [-85.0, 45.37], [-85.6, 44.9], [-86.25, 44.7], [-86.5, 44.05], [-86.45, 43.6], [-86.27, 43.1], [-86.2, 42.4], [-86.6, 41.9]],
+};
+const PLACES = { well: [-79.69, 41.47], Wattsburg: [-79.81, 42.0], Butler: [-79.9, 40.86], Chautauqua: [-79.5, 42.25], Pontiac: [-83.29, 42.64], Utica: [-75.23, 43.1], Harlansburg: [-80.19, 41.02] };
+function mapSet(aspect, cue) {
+  const scene = new THREE.Scene(), camera = view(aspect);
+  scene.background = new THREE.Color(0x14121c);
+  scene.add(new THREE.HemisphereLight(0xd8d0e0, 0x2a2420, 1.6));
+  const sun = new THREE.DirectionalLight(0xffe6c0, 1.8); sun.position.set(-6, 10, 6); scene.add(sun);
+  const P = ([lon, lat]) => [(lon + 80) * 0.743 * 4, -(lat - 42.2) * 4];   // 4 units to a degree of latitude
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), flat(0x24222e)); table.rotation.x = -Math.PI / 2; scene.add(table);
+  const tags = [];
+  for (const [name, pts] of Object.entries(STATES)) {
+    const sh = new THREE.Shape(); pts.forEach((q, i) => { const [x, z] = P(q); if (i) sh.lineTo(x, -z); else sh.moveTo(x, -z); });
+    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.5, bevelEnabled: false }), flat(name === 'Pennsylvania' ? 0x93a56c : 0x74887a));
+    m.rotation.x = -Math.PI / 2; scene.add(m);
+    const c = pts.reduce((a, q) => [a[0] + P(q)[0] / pts.length, a[1] + P(q)[1] / pts.length], [0, 0]);
+    const t = tag(scene, [[name, 'rgba(255,250,240,0.8)', 1, 700]], 0.04); t.position.set(c[0], 0.6, c[1] + (name === 'Pennsylvania' ? 3 : name === 'New York' ? -3 : 0)); tags.push(t);
+  }
+  const pin = (at, color, r = 0.55) => { const [x, z] = P(at); const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1.2, 10), basic(color)); m.position.set(x, 0.9, z); scene.add(m); return m; };
+  const well = pin(PLACES.well, 0xff5a2a, 0.8);
+  const wellTag = tag(scene, [['Oil Creek', GOLD, 1, 900]], 0.055); wellTag.position.set(P(PLACES.well)[0], 2.2, P(PLACES.well)[1] + 1.8); tags.push(wellTag);
+  // [place, label, when it is read]
+  const homes = [['Wattsburg', 'Wattsburg', cue.skinner], ['Butler', 'Butler Co.', cue.walker], ['Chautauqua', 'Chautauqua Co.', cue.hayes], ['Pontiac', 'Pontiac', cue.gardner],
+    ['Harlansburg', 'Harlansburg', cue.bentley], ['Utica', 'Utica', cue.perry]].map(([k, label, t]) => {
+    const [x, z] = P(PLACES[k]), [wx, wz] = P(PLACES.well), m = pin(PLACES[k], 0xffd23f);
+    const road = new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 0.4), basic(0xffd23f)); scene.add(road);
+    const far = ['Chautauqua', 'Pontiac', 'Utica'].includes(k);
+    if (!far) m.scale.set(0.6, 1, 0.6);
+    const tg = tag(scene, [[label, CREAM, 1, 800]], 0.05); tg.position.set(x, 2.0, z - (k === 'Chautauqua' ? 1.6 : 0)); if (far) tags.push(tg); else tg.scale.setScalar(0);
+    return { m, road, tg, t, x, z, wx, wz, far };
+  });
+  return {
+    scene, camera, tags,
+    update(T, key, u, dur) {
+      for (const h of homes) {
+        const k = smooth((T - h.t) / 0.9), on = T > h.t - 0.05;
+        h.m.visible = on; h.tg.visible = on && h.far; h.road.visible = on && k > 0.02;
+        const dx = h.wx - h.x, dz = h.wz - h.z, len = Math.hypot(dx, dz) * k;
+        h.road.scale.x = Math.max(0.001, len); h.road.position.set(h.x + dx * k / 2, 0.6, h.z + dz * k / 2); h.road.rotation.y = -Math.atan2(dz, dx);
+      }
+      well.scale.setScalar(1 + 0.15 * Math.sin(T * 5));
+      const push = smooth(u / dur);
+      if (key === 'east') orbit(camera, V(8.3, 0, 5), lerp(47, 43, push), 0.04, 1.0, 0.1);
+      else orbit(camera, V(0.5, 0, 6), lerp(66, 60, push), 0.0, 1.15, 0.1);
+      fit(tags, camera);
+    },
+  };
+}
+
+// ---- 12. The book the list is in.
+function bookSet(aspect) {
+  const scene = new THREE.Scene(), camera = view(aspect);
+  scene.background = new THREE.Color(0x120e12);
+  scene.add(new THREE.HemisphereLight(0xc8b8a8, 0x1e1410, 1.0));
+  const lampAt = V(-2.6, 2.2, -1.2), light = new THREE.PointLight(0xffc070, 30, 0, 1.6); light.position.copy(lampAt); scene.add(light);
+  glow(scene, lampAt, 3);
+  box(scene, flat(0x3a2618), 16, 0.3, 9, 0, -0.15, 0);
+  for (const [x, z] of [[-2.6, -1.2]]) { box(scene, flat(0xb8862e), 0.5, 1.2, 0.5, x, 0.6, z); box(scene, flat(0x5a4a3a), 0.9, 0.12, 0.9, x, 0.06, z); }
+  const book = new THREE.Group(); scene.add(book);
+  box(book, flat(0xe8dcc0), 3.3, 0.62, 4.5, 0, 0.36, 0);                                              // the pages
+  box(book, flat(0x4a1e1a), 3.5, 0.08, 4.7, 0, 0.04, 0); box(book, flat(0x4a1e1a), 0.1, 0.7, 4.7, -1.72, 0.36, 0);
+  const c = document.createElement('canvas'); c.width = 700; c.height = 940;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4a1e1a'; g.fillRect(0, 0, 700, 940); g.strokeStyle = '#c8a050'; g.lineWidth = 6; g.strokeRect(34, 34, 632, 872);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#d8b060';
+  [['THE', 44, 190], ['EARLY AND LATER', 58, 270], ['HISTORY', 92, 380], ['OF', 44, 470], ['PETROLEUM', 82, 560], ['J. T. HENRY', 46, 720], ['1873', 54, 800]].forEach(([t, px, y]) => { setFont(g, px, 800); g.fillText(t, 350, y); });
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const cover = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 4.7), new THREE.MeshLambertMaterial({ map: tex })); cover.rotation.x = -Math.PI / 2; cover.position.y = 0.7; book.add(cover);
+  book.rotation.y = 0.12;
+  box(scene, flat(0xe8dcc0), 1.6, 0.02, 2.2, 3.4, 0.01, 0.6).rotation.y = -0.3;
+  return {
+    scene, camera,
+    update(T, key, u, dur) {
+      light.intensity = 30 * (1 + 0.06 * Math.sin(T * 17));
+      orbit(camera, V(0, 0.7, 0.1), lerp(11.5, 9.5, smooth(u / dur)), 0.12, 1.05, 0.1);
+    },
+  };
+}
+
 function clockFace(g, W, H, minutes, alpha) {
   const cx = W / 2, cy = H * 0.17, r = W * 0.13;
   g.save(); g.globalAlpha = alpha;
@@ -1197,24 +1381,27 @@ export async function buildShot(aspect) {
   const valley = valleySet(aspect, vCue, gltf);
   const hotel = hotelSet(aspect, {}, gltf);
   const wCue = {
-    gush: at('What they find') - 4, gas: at('A crowd gathers'), ignite: S[6], wallet: at('As he runs he pulls', 'throws'),
-    out: at('It burns for three days', 'days') + 10,
-    arrive: at('What they find'), barrels: at('Nobody here has seen', 'Men'),
-      };
+    gush: at('Just after supper', 'they'), gas: at('The fires close by'), ignite: S[6], wallet: at('throws them clear'),
+    out: line('In the end they put').end + 7, tiers: at('He runs along the tops') + 1, arrive: at('Seven of them run'),
+  };
   const fire = wellSet(aspect, wCue, gltf);
   const after = afterSet(aspect, { flow: at('And the well itself?') }, gltf);
-  const wCues = {
-    father: at('Five hundred dollars a year'), friends: at('Two friends owe him'), boy: at('Five hundred dollars to his hired'),
-    namesake: at('Five hundred to a child'), mare: at('His black mare'), eight: at('Then, clause eight'),
-    half: at('Half for the roads'), mother: at('His last instruction', 'Bury'), nineteen: at('Clause nineteen, in full'),
-  };
+  const wCues = { county: at('Most of what he owns'), roads: at('half for its roads'), poor: at('half for its poor'), clause: at('One more clause', 'Two') - 0.1 };
   const will = willSet(aspect, wCues);
   will.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.8, dy: 0.5, dp: -0.3 }, { k: 0.9, dy: -0.5, dp: -0.25 }, { k: 0.7, dy: 0.2, dp: -0.35 }];
-  const shanty = shantySet(aspect, { out: at('About five hours after', 'dead') + 0.2, doctor: at('A doctor comes'), priest: at('A clergyman offers') }, gltf);
+  const shanty = shantySet(aspect, { out: 1e9, doctor: 1e9, priest: 1e9 }, gltf);
   shanty.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.95, dy: 0.45, dp: 0.05 }, { k: 1.1, dy: -0.4, dp: 0.1 }, { k: 0.9, dy: -0.2, dp: 0.02 }];
   const barrel = barrelSet(aspect, gltf);
   barrel.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.92, dy: 0.2, dp: 0.03 }, { k: 1.1, dy: -0.2, dp: 0.06 }, { k: 0.96, dy: -0.1, dp: 0 }];
   const county = countySet(aspect, gltf);
+  const names = ['W. S. Skinner', 'James Walker', 'George Hayes', 'Philander Stevens', 'Albert Gardner', 'Judson Mason', 'G. W. Bentley', 'James Perry', 'Joseph Floyd', 'only as Easton', 'Augustus Cummings'];
+  const rollCue = { count: -99, names: [...names.map((n) => (n === 'Augustus Cummings' ? at('And Augustus Cummings', 'Augustus') : at('W. S. Skinner', n.split(' ')[0] === 'only' ? 'Easton' : n.split(' ')[0]))), at('A history of the oil region', 'twelve')],
+    seven: at('The other seven') };
+  rollCue.names[1] = at('W. S. Skinner', 'James'); rollCue.names[7] = at('G. W. Bentley', 'James'); rollCue.names[6] = at('Judson Mason', 'G.');
+  const map = mapSet(aspect, { skinner: rollCue.names[0], walker: rollCue.names[1], hayes: rollCue.names[2], gardner: rollCue.names[4], bentley: rollCue.names[6], perry: rollCue.names[7] });
+  map.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.85, dy: 0.2, dp: -0.05 }, { k: 0.9, dy: -0.2, dp: -0.05 }, { k: 0.8, dy: 0, dp: 0 }];
+  const book = bookSet(aspect);
+  book.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.8, dy: 0.15, dp: -0.1 }, { k: 0.9, dy: -0.15, dp: -0.1 }, { k: 0.75, dy: 0, dp: 0 }];
   // Drone moves, now and then (every DRONE_EVERY-th cut, outdoors): a wide lens, low over the ground, sweeping sideways
   // and flying in or out across the shot. Every other shot keeps the plain lens and the set's own slow push.
   const DRONE = {
@@ -1223,8 +1410,9 @@ export async function buildShot(aspect) {
     still: { fov: FOV, sweep: 0, dolly: 0, low: 1 },
   };
   for (const [set, d] of [[lamp, 'room'], [section, 'flat'], [yard, 'out'], [bottle, 'room'], [valley, 'air'], [fire, 'out'], [after, 'out'],
-    [will, 'flat'], [shanty, 'room'], [barrel, 'room'], [county, 'out']]) set.drone = DRONE[d];
+    [will, 'flat'], [shanty, 'room'], [barrel, 'room'], [county, 'out'], [map, 'flat'], [book, 'flat']]) set.drone = DRONE[d];
   hotel.drone = (key) => key === 'outside' ? DRONE.out : DRONE.room;
+  fire.drone = (key) => ['quiet', 'gusher', 'arrive', 'crowd', 'acre', 'column', 'creekside'].includes(key) ? DRONE.out : DRONE.flat;   // never a low pass through the flames
   yard.drone = (key) => key === 'pump' ? DRONE.room : DRONE.out;   // the pump close-up: a tight move, clear of the derrick's legs
   const stacks = barrelStacks(aspect);
   const stackSet = { scene: stacks.scene, camera: stacks.camera, update(T, key, u) { stacks.update(Math.min(3.99, u * 0.9)); } };
@@ -1235,11 +1423,12 @@ export async function buildShot(aspect) {
   // 2D interactions: people talking and doing what the narration tells, drawn full-frame by rouse_2d.js in the overlay.
   const TWO = { scene: new THREE.Scene(), camera: view(aspect), update() {}, is2d: true };
   TWO.scene.background = new THREE.Color(0x000000);
-  const runCue = { run: at('Rouse is standing', 'runs'), throw: at('As he runs he pulls', 'throws') };
-  const fallCue = { gets: at('He falls', 'gets'), again: at('He falls', 'again') };
+  const runCue = { run: at('He runs for a ravine') + 0.15, throw: at('throws them clear') - 0.5 };
+  const fallCue = { gets: at('He gets up, runs'), again: at('He gets up, runs', 'falls') };
 
   // [starts at, set, shot, moments the shot plays to]. No 3D set stays on screen longer than 15 s at a stretch, and
   // 2D interactions never follow one another: environments and interactions alternate (checked below).
+  const buried = line('In the end they put').end;
   const CUTS = [
     [0, lamp, 'close', lampCue],
     [cut('In the 1850s'), lamp, 'reader', lampCue],
@@ -1266,47 +1455,69 @@ export async function buildShot(aspect) {
     [cut('A few small wells'), TWO, 'worried'],
     [cut('Because the oil'), section, 'gas'],
     [S[4], hotel, 'outside'],
-    [cut('April seventeenth', 'after'), TWO, 'argument'],
-    [cut('One of them is Henry'), hotel, 'room'],
-    [cut('One of them is Henry', 'arrived'), TWO, 'shingles'],
-    [cut('One of them is Henry', 'lumberman'), hotel, 'room'],
-    [cut('They need barrels') + 0.2, fire, 'gusher'],
-    [cut('Everyone runs to see'), TWO, 'runout'],
-    [cut('What they find'), fire, 'arrive'],
-    [cut('It is later estimated'), fire, 'gusher'],
+    [cut('On the Buchanan farm'), fire, 'quiet'],
+    [cut('On the Buchanan farm', 'It'), section, 'deep'],
+    [cut('Just after supper'), fire, 'gusher'],
+    [cut('It is later estimated'), fire, 'arrive'],
     [cut('Nobody here has seen'), TWO, 'celebrate'],
-    [cut('A crowd gathers'), fire, 'crowd'],
-    [cut('The evening is damp', 'Dimick'), TWO, 'fog'],
+    [cut('A workman runs to Anthony'), hotel, 'outside'],
+    [cut('A workman runs to Anthony', 'Eight'), TWO, 'argument'],
+    [cut('A workman runs to Anthony', 'One'), hotel, 'room'],
+    [cut('Seven of them run'), TWO, 'runout', { dimick: at('Dimick goes the other way') }],
+    [cut('That errand is why'), fire, 'crowd'],
+    [cut('They gather on a few'), TWO, 'gather'],
+    [cut('The fires close by'), fire, 'gas'],
+    [cut('The evening is damp'), TWO, 'fog'],
     [cut('Fifty yards away'), fire, 'boiler'],
-    [S[5], fire, 'clock'],
+    [S[5], section, 'gas'],
     [S[6], fire, 'acre'],
-    [cut('Rouse is standing'), TWO, 'rouserun', runCue],
-    [cut('As he runs he pulls', 'They'), fire, 'wallet'],
-    [cut('He falls'), TWO, 'falls', fallCue],
+    [cut('An acre of ground', 'Two'), fire, 'burnyard'],
+    [cut('a barn, and a great'), fire, 'barn'],
+    [cut('So are the people'), TWO, 'candle', { from: cut('So are the people') }],
+    [cut('Dimick is a hundred yards'), fire, 'edge'],
+    [cut('He compares them'), TWO, 'candle', { from: cut('So are the people') }],
+    [cut('One man has been watching'), fire, 'tiers'],
+    [cut('He runs along the tops'), TWO, 'tiers', { run: at('He runs along the tops') + 0.25, fall: at('He falls into the gap') + 0.2 }],
+    [line('One man has been watching').end + 0.2, fire, 'edge'],
+    [cut('Another struggles out'), TWO, 'blanket'],
+    [cut('He lives four hours'), fire, 'creekside'],
+    [cut('A woman wades'), TWO, 'flee', { hill: at('A man climbs') }],
+    [cut('Henry Rouse is within'), fire, 'near'],
+    [cut('He runs for a ravine'), TWO, 'rouserun', runCue],
+    [at('throws them clear') + 0.35, fire, 'wallet'],
+    [cut('He falls. He pushes'), TWO, 'falls', fallCue],
     [cut('Two men go in'), fire, 'burning'],
     [cut('Two men go in', 'In'), TWO, 'drag'],
     [cut('Behind them the well'), fire, 'column'],
-    [cut('Behind them the well', 'Dimick'), TWO, 'buckets'],
-    [cut('It burns for three days'), fire, 'burning'],
-    [cut('It burns for three days', 'In'), TWO, 'bury'],
-    [cut('And the well itself?'), after, 'flowing'],
+    [cut('Burning drops fly'), TWO, 'stillcoming', { flash: cut('Burning drops fly') - 6 }],
+    [cut('Dimick says the roar'), fire, 'burning'],
+    [S[7], TWO, 'roll', { count: S[7] + 0.2 }],
+    [cut('Some die in the fire'), fire, 'burning'],
+    [cut('A history of the oil region'), book, 'cover'],
+    [cut('W. S. Skinner'), TWO, 'roll', rollCue],
+    [cut('W. S. Skinner', 'George'), map, 'wide'],
+    [cut('Judson Mason'), TWO, 'roll', rollCue],
+    [cut('G. W. Bentley', 'James'), map, 'east'],
+    [cut('A man written down'), TWO, 'roll', rollCue],
+    [cut('Eight or ten more'), hotel, 'chairs'],
+    [cut('And he is sure of one'), TWO, 'stillcoming', { flash: at('Ten minutes later') - 0.4, track: 1e9 }],
+    [cut('One name on the list'), shanty, 'carried'],
+    [cut('He lives five hours'), TWO, 'spoon'],
+    [cut('Most of what he owns'), will, 'wide'],
+    [cut('The county built a home'), county, 'home'],
+    [cut('it is still running'), county, 'today'],
+    [cut('So his is the name'), TWO, 'roll', { count: -99, names: rollCue.names.map(() => -99), others: at('There were eighteen') }],
+    [S[8], fire, 'burning'],
+    [cut('In the end they put'), TWO, 'bury'],
+    [cut('Earth and manure', 'load'), after, 'buried'],
+    [buried - 0.9, TWO, 'barrow'],
+    [buried + 3.6, after, 'buried'],
+    [buried + 5.6, TWO, 'smother', { out: buried + 7.0 }],
+    [cut('What is left'), after, 'acre'],
+    [cut('What is left', 'where'), after, 'barnleft'],
+    [cut('And the well itself?'), TWO, 'flowing'],
     [cut('Then it stops for good'), after, 'stopped'],
-    [cut('Of the eight men'), hotel, 'chairs'],
-    [S[7], TWO, 'carried'],
-    [cut('He asks for his will'), will, 'wide'],
-    [cut('He cannot hold a pen'), TWO, 'spoon'],
-    [cut('And he dictates'), will, 'wide'],
-    [cut('Two friends owe him'), shanty, 'cup'],
-    [cut('Five hundred dollars to his hired'), will, 'wide'],
-    [cut('Then, clause eight'), TWO, 'dictate'],
-    [cut('A few clauses later'), shanty, 'cup'],
-    [cut('Half for the roads'), will, 'wide'],
-    [cut('A doctor comes'), TWO, 'doctor'],
-    [cut('A clergyman offers'), shanty, 'priest'],
-    [cut('A clergyman offers', 'He'), TWO, 'clergy'],
-    [cut('His last instruction'), will, 'close'],
-    [cut('About five hours after'), shanty, 'lamp'],
-    [S[8], valley, 'street2'],
+    [S[9], valley, 'street2'],
     [cut('In February 1861'), valley, 'gushers'],
     [cut('By December the valley'), valley, 'street2'],
     [cut('Now there is more oil'), TWO, 'overflow'],
@@ -1315,31 +1526,29 @@ export async function buildShot(aspect) {
     [cut('That is how you get'), valley, 'creekafter'],
     [cut('And nobody wrote'), TWO, 'buckets'],
     [cut('And nobody wrote', 'The'), valley, 'fires'],
-    [S[9], will, 'wide'],
-    [cut('It nearly didn', 'Everything'), TWO, 'father'],
-    [cut('The estate came to'), county, 'farm'],
-    [cut('The estate came to', 'Warren') - 0.6, county, 'home'],
-    [cut('It is still there'), county, 'today'],
-    [cut('It is still there', 'The'), TWO, 'today'],
-    [S[10], will, 'wide'],
-    [cut('Somewhere in those'), TWO, 'spoon', { zoom: 1.25 }],
-    [cut('Clause nineteen, in full'), will, 'nineteen'],
-    [cut('"Two gentlemen'), TWO, 'gentlemen'],
-    [line('"Two gentlemen').end + 1.2, stackSet, 'stacks'],
+    [S[10], stackSet, 'stacks'],
+    [cut('And on one evening'), TWO, 'roll', { count: cut('And on one evening') + 0.1, names: rollCue.names.map((_, i) => at('And on one evening', 'Twelve') + i * 0.05), seven: at('And on one evening', 'Seven') }],
+    [cut('One more clause'), will, 'clause'],
+    [cut('Rouse does not name them'), TWO, 'gentlemen', { smith: at('Rouse does not name them', 'Uriah'), wheeler: at('Rouse does not name them', 'E.') }],
+    [cut('The will was proved'), county, 'today'],
+    [cut('A hundred dollars each'), TWO, 'named', { names: at('A hundred dollars each') + 0.2, shake: at('A hundred dollars each', "Smith's") }],
   ];
+  globalThis.CUTS_DEBUG = CUTS.map(([t, set, key]) => [t, Object.entries({ lamp, section, yard, bottle, valley, hotel, fire, after, will, shanty, barrel, county, stackSet, map, book }).find(([, v]) => v === set)?.[0] || '2d', key]);
   {
     const end = (i) => i + 1 < CUTS.length ? CUTS[i + 1][0] : tl.duration;
     let runStart = 0;
+    const bad = [];
     CUTS.forEach(([t, set], i) => {
-      if (i > 0 && !(t > CUTS[i - 1][0])) throw new Error(`cut ${i} out of order`);
-      if (i > 0 && set.is2d && CUTS[i - 1][1].is2d) throw new Error(`two 2D shots in a row at ${t.toFixed(1)}`);
+      if (i > 0 && !(t > CUTS[i - 1][0])) bad.push(`cut ${i} out of order at ${t.toFixed(1)}`);
+      if (i > 0 && set.is2d && CUTS[i - 1][1].is2d) bad.push(`two 2D shots in a row at ${t.toFixed(1)}`);
       if (i === 0 || set !== CUTS[i - 1][1]) runStart = t;
-      if (!set.is2d && end(i) - runStart > 15.05) throw new Error(`one environment for ${(end(i) - runStart).toFixed(1)} s from ${runStart.toFixed(1)}`);
+      if (!set.is2d && end(i) - runStart > 15.05) bad.push(`one environment for ${(end(i) - runStart).toFixed(1)} s from ${runStart.toFixed(1)}`);
     });
+    if (bad.length) throw new Error(bad.join('; '));
   }
-  globalThis.CUTS_DEBUG = CUTS.map(([t, set, key]) => [t, Object.entries({ lamp, section, yard, bottle, valley, hotel, fire, after, will, shanty, barrel, county, stackSet }).find(([, v]) => v === set)?.[0] || '2d', key]);
   // No view is held longer than about 4.5 s: a longer shot is split into parts that re-frame the same subject from other
   // angles. The set still plays the whole shot (u and dur stay those of the shot); only the camera moves.
+  const CLAUSE = [{ k: 1, dy: 0, dp: 0 }, { k: 0.96, dy: 0, dp: -0.1 }, { k: 1, dy: 0, dp: -0.05 }, { k: 0.96, dy: 0, dp: 0 }];   // straight on: the line has to be read
   const PRESETS = [{ k: 1, dy: 0, dp: 0 }, { k: 0.6, dy: 0.55, dp: 0.04 }, { k: 1.2, dy: -0.5, dp: 0.1 }, { k: 0.75, dy: -0.25, dp: -0.02 }];
   // The drone move: only on every fourth outdoor cut, and only on the first view of it.
   const DRONE_EVERY = 4, droneCut = new Set();
@@ -1360,19 +1569,31 @@ export async function buildShot(aspect) {
     [word('A writer who checked'), S[2] - 0.3, (g, W, H, a) => card(g, W, H, 0.5, 0.12, [['1859: about', CREAM, 56], ['2,000 barrels', GOLD, 92, 900]], a)],
     [word('It is enough to start'), S[3] - 0.3, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.1, [[fmt(valley.count(T)), GOLD, 110, 900], ['wells', CREAM, 52]], a)],
     [word('A few small wells'), word('Because the oil') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.11, [['1860: 40 barrels a day', GOLD, 64, 900], ['flowing by itself']], a)],
-    [S[4], word('One of them is Henry') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.12, [['April 17, 1861', GOLD, 84, 900], ['Fort Sumter: April 12', CREAM, 52]], a, T > word('Five days earlier') ? 2 : 1)],
-    [word('One of them is Henry'), word('A workman runs in') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.17,
-      [['Henry Rouse, 37', GOLD, 72, 900], ['schoolteacher, paid in shingles'], ['lumberman'], ['state legislator'], ['lease: the Buchanan farm']], a,
-      1 + (T > word('He arrived in this part') ? 1 : 0) + (T > word('He has been a lumberman') ? 2 : 0) + (T > word('Now he holds the lease') ? 1 : 0))],
+    [S[4], word('On the Buchanan farm') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.12, [['April 17, 1861', GOLD, 84, 900], ['Fort Sumter: April 12', CREAM, 52]], a, T > word('Five days earlier') ? 2 : 1)],
+    [word('On the Buchanan farm'), word('Just after supper') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.1, [['The Buchanan farm', GOLD, 72, 900], ['east bank of Oil Creek'], ['an old well, being drilled deeper']], a, T > word('On the Buchanan farm', 'It') ? 3 : 2)],
     [word('It is later estimated'), word('Nobody here has seen'), (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.12, [['3,000 barrels a day', GOLD, 76, 900], ['biggest well that week: 20', CREAM, 52]], a, T > word('The biggest well in') ? 2 : 1)],
+    [word('A workman runs to Anthony', 'One'), word('Seven of them run') - 0.2, (g, W, H, a, u, T) => T < word('Another is his clerk')
+      ? card(g, W, H, 0.5, 0.15, [['Henry Rouse, 37', GOLD, 72, 900], ['holds the lease on the well'], ['schoolteacher, lumberman,'], ['state legislator']], a, T > word('A workman runs to Anthony', 'once') ? 4 : 2)
+      : card(g, W, H, 0.5, 0.12, [['George Dimick', GOLD, 72, 900], ['his clerk']], a)],
     [S[5], S[6] - 0.05, (g, W, H, a, u) => clockFace(g, W, H, Math.min(18, 18 * smooth(u / (S[6] - S[5] - 1.2))), a)],
-    [word('It burns for three days'), word('In the end they put'), (g, W, H, a, u, T) => days(g, W, H, clamp01(u / 3), a)],
-    [word('It burns for three days', 'Two'), word('In the end they put'), (g, W, H, a) => card(g, W, H, 0.5, 0.52, [['Burned with it', GOLD, 56, 900], ['2 wells and their tanks'], ['a barn'], ['full barrels']], a)],
-    [word('Nineteen people die'), word('Of the eight men') - 0.1, (g, W, H, a, u, T) => toll(g, W, H, u, word('An older account'), word('Only about a dozen'), T, a)],
-    [word('Of the eight men', 'Dimick'), S[7] - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['8 men in the room', CREAM, 60, 900], ['1 not burned', GOLD, 76, 900]], a)],
-    [word('And he dictates'), word('Five hundred dollars a year') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['23 clauses', GOLD, 96, 900]], a)],
-    [word('A doctor comes'), word('His last instruction') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.1, [[T < word('A clergyman offers') ? 'The doctor' : 'The clergyman', GOLD, 72, 900]], a)],
-    [word('About five hours after'), S[8] - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['5 hours after the explosion', CREAM, 60, 900]], a)],
+    [word('An acre of ground', 'Two'), word('So are the people') - 0.1, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.14, [['Alight in the same instant', GOLD, 56, 900], ['2 wells and their tanks'], ['a barn'], ['a great many full barrels']], a,
+      2 + (T > word('a barn, and a great') ? 1 : 0) + (T > word('a great many full') ? 1 : 0))],
+    [word('Dimick is a hundred yards'), word('He compares them') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['George Dimick', GOLD, 64, 900], ['100 yards away, running back']], a)],
+    [word('One man has been watching'), word('He runs along the tops') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Two tiers of barrels', GOLD, 64, 900], ['against the foot of the hill']], a)],
+    [word('He lives four hours'), word('A woman wades') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 4 hours', CREAM, 64, 900]], a)],
+    [word('Henry Rouse is within'), word('He runs for a ravine') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Henry Rouse', GOLD, 72, 900], ['20 feet from the well']], a)],
+    [word('Behind them the well', 'under'), word('Dimick says the roar') - 0.1, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.08, [['Smoke: 100 feet higher', CREAM, 52, 900], ['burning oil falling in arcs', CREAM, 46]], a, T > word('Burning drops fly') ? 2 : 1)],
+    [word('An older account'), word('Some die in the fire') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.5, [['15 in an older account (1865)', CREAM, 50, 900]], a)],
+    [word('Eight or ten more'), word('And he is sure of one') - 0.2, (g, W, H, a, u, T) => T < word('Of the eight men who')
+      ? card(g, W, H, 0.5, 0.1, [['8 or 10 more', GOLD, 80, 900], ['maimed or disfigured for life']], a)
+      : card(g, W, H, 0.5, 0.1, [['8 men in the room', CREAM, 60, 900], ['1 not hurt', GOLD, 76, 900]], a, T > word('Of the eight men who', 'Dimick') ? 2 : 1)],
+    [word('Ten minutes later'), word('One name on the list') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Ten minutes later:', CREAM, 52], ['4 times as many', GOLD, 84, 900]], a)],
+    [word('He lives five hours'), word('Most of what he owns') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 5 hours', CREAM, 60, 900]], a)],
+    [word('it is still running'), word('So his is the name') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['The Rouse Estate', GOLD, 68, 900], ['still running']], a)],
+    [word('What was left after'), word('A hundred dollars each') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['$186,000', GOLD, 92, 900], ['the balance, to Warren County']], a)],
+    [word('The well burns for three days'), word('In the end they put') - 0.1, (g, W, H, a, u, T) => days(g, W, H, clamp01(u / 2.2), a)],
+    [word('What is left', 'where'), word('And the well itself?') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.12, [['Burned', GOLD, 60, 900], ['2 wells and their tanks'], ['a barn'], ['the barrels']], a)],
+    [word('And the well itself?', 'about'), word('Then it stops for good') + 1.5, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['1,000 barrels a day', GOLD, 72, 900], ['for one more week']], a)],
     [word('In February 1861'), word('Now there is more oil'), (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.12, T < word('By December the valley')
       ? [['February 1861', CREAM, 52], ['150 barrels a day', GOLD, 80, 900]] : [['December 1861', CREAM, 52], ['6,000+ a day', GOLD, 88, 900]], a)],
     [word('In January 1861'), word('The wooden barrel') - 0.2, (g, W, H, a, u, T) => {
@@ -1381,10 +1602,6 @@ export async function buildShot(aspect) {
     }],
     [word('The container was worth'), word('An entry from October') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['20x', GOLD, 130, 900], ['the barrel against its contents', CREAM, 46]], a)],
     [word('That is how you get'), word('And nobody wrote') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.12, [['1859: 2,000 barrels', CREAM, 64, 900], ['1861: 2 million', GOLD, 92, 900]], a)],
-    [word('According to the Rouse'), word('The estate came to') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.15,
-      [['the law at the time', CREAM, 46], ['gifts to charity in the last', CREAM, 52, 900], ['month of life: void', RED, 64, 900], ['his father: claim signed away', GOLD, 52, 900]], a,
-      T > word('His father signed') ? 4 : 3)],
-    [word('The estate came to'), word('The estate came to', 'Warren') - 0.5, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['$186,000', GOLD, 120, 900], ['the estate', CREAM, 48]], a)],
   ];
 
   let CUR = null;   // the 2D interaction on screen, if any
@@ -1400,7 +1617,7 @@ export async function buildShot(aspect) {
       set.update(T, key, T - start, end - start, times);
       if (LAST && (v > 0 || drone)) {
         let { target, d, yaw, pitch, rise } = LAST;
-        if (v > 0) { const P = (set.presets || PRESETS)[v % 4]; d *= P.k; yaw += P.dy; pitch += P.dp; }
+        if (v > 0) { const P = (key === 'clause' ? CLAUSE : set.presets || PRESETS)[v % 4]; d *= P.k; yaw += P.dy; pitch += P.dp; }
         if (drone) {
           const D = typeof set.drone === 'function' ? set.drone(key) : set.drone;
           const t0 = SHOTS[i][0], t1 = i + 1 < SHOTS.length ? SHOTS[i + 1][0] : tl.duration, s = smooth((T - t0) / (t1 - t0));
@@ -1416,7 +1633,8 @@ export async function buildShot(aspect) {
     overlay(g, T, W, H) {
       if (CUR) {
         g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-        const cues = CUR.cues ? Object.fromEntries(Object.entries(CUR.cues).map(([k, t]) => [k, k === 'zoom' ? t : t - CUR.start])) : {};
+        const rel = (t) => Array.isArray(t) ? t.map(rel) : t - CUR.start;
+        const cues = CUR.cues ? Object.fromEntries(Object.entries(CUR.cues).map(([k, t]) => [k, k === 'zoom' ? t : rel(t)])) : {};
         draw2d(g, CUR.name, T - CUR.start, cues, W, H);
       }
       for (const [a, b, draw] of OVER) {

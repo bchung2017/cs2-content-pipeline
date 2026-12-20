@@ -6,7 +6,7 @@ The cold open is the published 15 s film (samples/oil_1861_15s.mp4), which keeps
   ./rouse_long_audio.py timeline   lay the lines end to end and write src/rouse_long_timeline.json (free)
   ./rouse_long_audio.py estimate   the same from word counts, no audio needed (for building the picture)
   ./rouse_long_audio.py mix        mix onto out/rouse_long.mp4, put the cold open first -> out/rouse_long_audio.mp4 (free)"""
-import base64, json, os, re, subprocess, sys
+import base64, hashlib, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 A = os.path.join(HERE, 'out', 'long_audio')
@@ -18,13 +18,20 @@ SPEED = 1.1
 GAP, SECTION_GAP, LEAD, TAIL = 0.45, 1.1, 0.6, 7.0   # silences: between lines, before a section, at the start, picture after the end
 
 
+BEATS = {}
+
+
 def sections():
     """[(heading, [paragraph, ...]), ...] for every section after the cold open, text exactly as in the script."""
     body = open(SCRIPT).read().split('\n## Sources')[0]
     out = []
     for block in re.split(r'^## ', body, flags=re.M)[2:]:
         head, *rest = block.split('\n')
-        paras = [p.strip() for p in rest if p.strip() and not p.startswith('[')]
+        paras = []
+        for p in (q.strip() for q in rest):
+            beat = re.fullmatch(r'\[beat ([\d.]+)\]', p)   # a pause for the picture, after the paragraph above it
+            if beat: BEATS[paras[-1].replace('..', '.')] = float(beat.group(1))
+            elif p and not p.startswith('['): paras.append(p)
         # The one typo in the approved script: a doubled full stop. Not a change of wording.
         out.append((head, [p.replace('..', '.') for p in paras]))
     return out
@@ -132,6 +139,11 @@ def lines():
     return out
 
 
+def clip(line):
+    """File stem for a line's audio, named after its text: a line that has not changed is not generated again."""
+    return 't' + hashlib.sha1(line['text'].encode()).hexdigest()[:12]
+
+
 def post(url, body):
     key = os.environ.get('ELEVENLABS_API_KEY')
     cmd = ['curl', '-sS', '--fail-with-body', '-H', 'Content-Type: application/json', '-X', 'POST', url, '-d', json.dumps(body)]
@@ -156,11 +168,11 @@ SFX = {
 def gen():
     os.makedirs(A, exist_ok=True)
     for i, line in enumerate(lines(), 1):
-        if os.path.exists(f'{A}/line{i}.json'): continue   # re-running only fetches what is missing
+        if os.path.exists(f'{A}/{clip(line)}.json'): continue   # re-running only fetches what is missing
         r = json.loads(post(f'{API}/text-to-speech/{VOICE}/with-timestamps?output_format=mp3_44100_128',
                             {'text': line['text'], 'model_id': 'eleven_multilingual_v2', 'voice_settings': {'speed': SPEED}}))
-        open(f'{A}/line{i}.mp3', 'wb').write(base64.b64decode(r['audio_base64']))
-        json.dump(r['alignment'], open(f'{A}/line{i}.json', 'w'))
+        open(f'{A}/{clip(line)}.mp3', 'wb').write(base64.b64decode(r['audio_base64']))
+        json.dump(r['alignment'], open(f'{A}/{clip(line)}.json', 'w'))
         print('line', i, len(line['text']), 'chars')
     for name, (secs, prompt) in SFX.items():
         if os.path.exists(f'{A}/{name}.mp3'): continue
@@ -175,19 +187,19 @@ def duration(path):
 
 def word_times(i, line, estimate):
     """Start and end of every spoken word, relative to the start of the line, and the line's audio length."""
-    if estimate:   # about 2.75 words a second, longer after punctuation
+    if estimate:   # about 3 words a second, as the voice reads at SPEED; longer after punctuation
         starts, ends, t = [], [], 0.0
         for w in line['text'].split():
-            starts.append(t); t += 0.08 * len(w.strip('.,?!:;"')) + 0.1; ends.append(t)
-            t += 0.35 if re.search(r'[.?!:]"?$', w) else 0.15 if w.endswith(',') else 0.02
+            starts.append(t); t += 0.051 * len(w.strip('.,?!:;"')) + 0.064; ends.append(t)
+            t += 0.22 if re.search(r'[.?!:]"?$', w) else 0.1 if w.endswith(',') else 0.013
         return starts, ends, t
-    al = json.load(open(f'{A}/line{i}.json'))
+    al = json.load(open(f'{A}/{clip(line)}.json'))
     starts, ends, inside = [], [], False
     for ch, a, b in zip(al['characters'], al['character_start_times_seconds'], al['character_end_times_seconds']):
         if ch.isspace(): inside = False
         elif not inside: starts.append(a); ends.append(b); inside = True
         else: ends[-1] = b
-    return starts, ends, duration(f'{A}/line{i}.mp3')
+    return starts, ends, duration(f'{A}/{clip(line)}.mp3')
 
 
 def timeline(estimate=False):
@@ -212,7 +224,7 @@ def timeline(estimate=False):
             captions.append([chunk_starts[k], round(stop, 3), shown(text), '#ff8a4d' if quote else '#ffd23f'])
         out_lines.append({'start': round(t, 3), 'end': end, 'chunks': chunk_starts, 'text': line['text'],
                           'words': [round(t + a, 3) for a in starts]})
-        t += length + GAP
+        t += length + GAP + BEATS.get(line['text'], 0)
     out = {'estimate': estimate, 'duration': round(out_lines[-1]['end'] + TAIL, 2), 'sections': section_starts,
            'lines': out_lines, 'captions': captions}
     json.dump(out, open(TIMELINE, 'w'), indent=1)
@@ -230,7 +242,7 @@ def mix():
         n = len(names) + 1
         parts.append(f'[{n}]{chain}[a{n}]'); names.append(f'[a{n}]')
     for i, l in enumerate(L, 1):
-        add(f'line{i}', f"adelay={int(l['start'] * 1000)}:all=1")
+        add(clip(l), f"adelay={int(l['start'] * 1000)}:all=1")
     def bed(file, a, b, vol):
         add(file, f'atrim=0:{b - a:.2f},volume={vol},afade=t=in:d=0.8,afade=t=out:st={b - a - 1:.2f}:d=1,adelay={int(a * 1000)}:all=1', loop=True)
     def hit(file, a, vol):
@@ -244,10 +256,11 @@ def mix():
     bed('clock', S[5], S[6], 0.3)                    # eighteen minutes
     hit('explosion', S[6], 0.9)
     bed('fire', S[6] + 1.5, S[7], 0.32)
-    bed('room', S[7], S[8], 0.22)                    # the will
-    hit('quill', cue['quill'], 0.35)
-    bed('creek', S[8], S[9], 0.22)
-    bed('birds', S[9], D, 0.2)
+    bed('fire', S[7], S[8], 0.1)                     # the nineteen: the fire, far off
+    bed('fire', S[8], cue['out'], 0.26)              # three days, until it is buried
+    bed('birds', cue['out'], S[9], 0.2)
+    bed('creek', S[9], S[10], 0.22)
+    bed('birds', S[10], D, 0.2)
     graph = '; '.join(parts) + f"; {''.join(names)}amix=inputs={len(names)}:normalize=0,apad,afade=t=out:st={D - 1.5:.2f}:d=1.5,alimiter=limit=0.95[a]"
     body = f'{HERE}/out/rouse_long_body.mp4'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', graph, '-map', '0:v', '-map', '[a]',
@@ -266,7 +279,8 @@ def cues(tl):
         for l in tl['lines']:
             if l['text'].startswith(text): return l['chunks'][k]
         raise KeyError(text)
-    return {'pump': at('It does not gush'), 'gush': at('What they find is oil'), 'quill': at('He cannot hold a pen')}
+    buried = next(l for l in tl['lines'] if l['text'].startswith('In the end they put'))['end']
+    return {'pump': at('It does not gush'), 'gush': at('Just after supper'), 'out': buried + 7.0}
 
 
 if __name__ == '__main__':

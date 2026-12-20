@@ -97,6 +97,10 @@ const LOOK = {
   carer: { skin: '#c88a60', hair: '#1a1210', coat: '#7ab0d0', trousers: '#6a9ec0', shoes: '#f0f0f0' },
   elder: { skin: '#ecc8a8', hair: '#e8e6e0', coat: '#a07858', shirt: '#e8e0d0', trousers: '#5a5a62', shoes: '#2a2424' },
   child: { skin: '#e0a878', hair: '#3a2210', coat: '#d0382a', trousers: '#3a5a8a', shoes: '#f0f0f0' },
+  boy: { skin: '#e8b890', hair: '#8a5a2a', hat: 'cap', hatColor: '#5a4a3a', coat: '#6a7a5a', trousers: '#4a4030', shoes: '#1a1210' },
+  woman: { skin: '#ecc4a0', hair: '#4a2a18', coat: '#7a3a4a', trousers: '#7a3a4a', shoes: '#1a1210' },
+  burnt: { skin: '#8a5a44', hair: '#1a1210', coat: '#241812', trousers: '#241812', shoes: '#120c0a' },
+  shade: { skin: '#4a4650', hair: '#4a4650', coat: '#4a4650', trousers: '#4a4650', shoes: '#4a4650' },
 };
 const fig = (g, x, y, H, pose, who, opts) => stick(g, x, y, H, pose, '#f2efe8', { look: LOOK[who], ...opts });
 const at = (who, H, hip) => (g, pose, extra = {}) => fig(g, 0, 0, H, pose, who, { hipAt: hip, ...extra });
@@ -142,6 +146,10 @@ function barrel(g, x, y, r = 46, col = '#8a5a2c', tilt = 0) {   // standing, bot
   g.fillStyle = col; g.beginPath(); g.moveTo(-r * 0.86, 0); g.quadraticCurveTo(-r * 1.08, -r * 1.1, -r * 0.86, -r * 2.2); g.lineTo(r * 0.86, -r * 2.2); g.quadraticCurveTo(r * 1.08, -r * 1.1, r * 0.86, 0); g.fill();
   for (const k of [0.25, 0.7, 1.5, 1.95]) rect(g, '#2a2420', -r * (k === 0.7 || k === 1.5 ? 1.02 : 0.92), -r * k - 4, r * (k === 0.7 || k === 1.5 ? 2.04 : 1.84), 8);
   g.restore();
+}
+function barrelHead(g, x, y, r, col = '#8a5a2c') {   // lying on its side, seen end-on and still: the head, its boards and the hoop round it
+  ell(g, '#2a2420', x, y - r, r, r); ell(g, col, x, y - r, r * 0.86, r * 0.86);
+  for (const k of [-0.45, 0, 0.45]) { const w = Math.sqrt(1 - k * k) * r * 0.84; rect(g, 'rgba(40,24,12,0.45)', x - w, y - r + k * r - 2, 2 * w, 4); }
 }
 function rollBarrel(g, x, y, r, a, col = '#8a5a2c') {   // on its side, seen end-on: a disc with hoops, turned by a
   ell(g, col, x, y - r, r, r); ell(g, '#2a2420', x, y - r, r * 0.82, r * 0.82); ell(g, col, x, y - r, r * 0.7, r * 0.7);
@@ -226,6 +234,28 @@ function arc(u, t0, d, a, b, h) {
 }
 
 // ---- Settings shared by several scenes.
+
+// The well being buried: a mound over it, the flame as high as `level` lets it be, smoke; out: 0..1, steam at the end.
+function burial(g, u, level, out = 0) {
+  vgrad(g, ['#6a6a70', '#a8a098'], 0, 1040);
+  hills(g, 960, 40, '#5a5a52', 5); pines(g, 30, 930, 990, 60, 130, '#3a3a34', 4);
+  rect(g, '#4a3a28', 0, 1040, 1080, 880);
+  for (let k = 0; k < 8; k++) { const a = ((u * 0.4 + k / 8) % 1); ell(g, `rgba(${out > 0 ? '190,190,190' : '50,46,50'},${0.55 * (1 - a) * (0.3 + level + out * 0.5)})`, 420 + 60 * Math.sin(k * 2 + u) + a * 120, 880 - a * 700, 60 + a * 110, 44 + a * 80); }
+  if (level > 0.02) { fire(g, 420, 1000, 0.62 * level, u); g.globalCompositeOperation = 'lighter'; glowAt(g, 420, 900, 500 * level + 100, '255,120,40', 0.3 * level); g.globalCompositeOperation = 'source-over'; }
+  for (const [x, h, lean] of [[390, 250, 0.1], [455, 190, -0.16]]) { g.save(); g.translate(x, 1040); g.rotate(lean); rect(g, '#16100e', -8, -h, 16, h); g.restore(); }   // what is left of the derrick
+  const m = 1.25 - 0.5 * level;
+  ell(g, '#3a2c1e', 420, 1066, 250 * m, 130 * m); rect(g, '#4a3a28', 0, 1066, 1080, 60);
+}
+function label(g, s, x, y, px, col, weight = 700, align = 'left') {
+  g.font = `${weight} ${px}px Montserrat, sans-serif`; g.textAlign = align; g.textBaseline = 'alphabetic'; g.fillStyle = col; g.fillText(s, x, y);
+}
+// The list of the dead in Henry (1873), with each home as printed there, in the order the narration reads them; the
+// figure that stands for each (nothing is known of what any of them looked like), and where in the nineteen it stands.
+const ROLL = [['W. S. Skinner', 'Wattsburg, Pa.', 'work2'], ['James Walker', 'Butler Co., Pa.', 'gent2'], ['George Hayes', 'Chautauqua Co., N.Y.', 'work3'],
+  ['Philander Stevens', 'Chautauqua Co., N.Y.', 'gent1'], ['Albert Gardner', 'Pontiac, Mich.', 'work1'], ['Judson Mason', 'New York State', 'shop'],
+  ['G. W. Bentley', 'Harlansburg, Pa.', 'gent3'], ['James Perry', 'Utica, N.Y.', 'work4'], ['Jos. Floyd', 'Utica, N.Y.', 'work2'], ['Easton', '', 'gent2'],
+  ['Augustus Cummings', 'orphan boy', 'boy'], ['Henry R. Rouse', 'Enterprise, Pa.', 'rouse']];
+const ROLL_AT = [1, 3, 4, 6, 8, 10, 11, 13, 15, 18, 16, 0];
 
 // ---- Fire.
 // One flame: a wide foot and a tip pulled sideways.
@@ -515,27 +545,29 @@ export const SCENES = {
   },
 
   // Everyone runs to see. Everyone but one.
-  runout(g, u) {
+  runout(g, u, c) {
     room(g, '#7a5a3c', '#3a2618', 0);
     for (let x = 40; x < 1080; x += 70) rect(g, 'rgba(0,0,0,0.07)', x, 0, 24, GY);
     windowAt(g, 600, 300, 220, 300, '#1a1e36');
     table(g, 470, 930, 300);
     oilLamp(g, 420, 930, u);
     const H = 380, seat = GY - 0.27 * H, stand = GY - hipUp(STAND, H);
-    const men = [[340, 1, 'gent2', 0.6], [620, -1, 'gent1', 0.9], [700, -1, 'work3', 1.2], [270, 1, 'rouse', 1.5]];
-    for (const [x0, dir, who, t0] of men) {
-      const k = smooth((u - t0) / 0.35), tr = Math.max(0, u - t0 - 0.3);
-      chair(g, x0 - dir * 30 * k, GY, dir);
-      const x = x0 + tr * 640;
-      if (x > 1200) continue;
-      const pose = k < 1 ? mix(face({ ...SIT, lean: 6 }, dir), run(0), k) : run(steps(tr * 640, H, RUN));
-      fig(g, 0, 0, H, pose, who, { hipAt: [x, lerp(seat, GY - hipUp(pose, H), k)] });
+    const men = [[560, 1, 'gent3', 0.5, 0.82], [760, -1, 'work4', 0.75, 0.82], [880, -1, 'shop', 1.0, 0.82],
+      [340, 1, 'gent2', 0.6, 1], [620, -1, 'gent1', 0.9, 1], [700, -1, 'work3', 1.2, 1], [270, 1, 'rouse', 1.5, 1]];
+    for (const [x0, dir, who, t0, sc] of men) {
+      const Hm = H * sc, floor = GY - (1 - sc) * 200, seatY = floor - 0.27 * Hm, v = RUN_V * Hm / 420;
+      const k = smooth((u - t0) / 0.35), tr = Math.max(0, u - t0 - 0.3), d = v * ramp(tr, 0.4);
+      if (sc === 1) chair(g, x0 - dir * 30 * k, GY, dir);
+      const x = x0 + d;
+      if (x > 1250) continue;
+      const pose = k < 1 ? mix(face({ ...SIT, lean: 6 }, dir), run(0), k) : run(steps(d, Hm, RUN));
+      fig(g, 0, 0, Hm, pose, who, { hipAt: [x, lerp(seatY, floor - (pose.air || 0) * Hm - hipUp(pose, Hm), k)] });
     }
-    // Dimick finishes where he is, then gets up and follows.
-    const d = smooth((u - 5.4) / 1.0), tw = Math.max(0, u - 6.4);
-    chair(g, 180, GY, 1);
-    const pose = d < 1 ? mix({ ...SIT, lean: 6, armR: [20, 8, 60] }, STAND, d) : walk(steps(tw * 150, H));
-    fig(g, 0, 0, H, pose, 'dimick', { hipAt: [180 + tw * 150, lerp(seat, GY - hipUp(pose, H), d)] });
+    // Dimick gets up last and goes out the other way, for the teams.
+    const td = c.dimick ?? 2.6, d = smooth((u - td) / 0.6), tw = Math.max(0, u - td - 0.6), dd = 150 * ramp(tw, 0.4);
+    chair(g, 960, GY, -1);
+    const pose = d < 1 ? mix(face({ ...SIT, lean: 6, armR: [20, 8, 60] }, -1), face(STAND, -1), d) : face(walk(steps(dd, H), 8), -1);
+    fig(g, 0, 0, H, pose, 'dimick', { hipAt: [930 - dd, lerp(seat, GY - hipUp(pose, H), d)] });
   },
 
   // The first great gusher: cheering, a hat in the air, then men running barrels up.
@@ -582,8 +614,6 @@ export const SCENES = {
     const tilt = smooth((u - 0.8) / 0.6) * (1 - smooth((u - 2.4) / 0.3));
     g.save(); g.translate(bj.handR[0], bj.handR[1]); g.rotate(tilt * 1.6); rect(g, '#6a6a72', -26, 0, 52, 56); g.restore();
     for (let k = 0; k < 10; k++) { const q = arc(u, 1.3 + k * 0.03, 0.4, [bj.handR[0] + 30, bj.handR[1] + 20], [850 + k * 6, GY], 20); if (q) ell(g, '#b8d8f0', q[0], q[1], 6, 6); }
-    // Dimick, near, watching the ground.
-    fig(g, 520, GY, 420, { ...STAND, yaw: -40, lean: 8, curl: 14, armR: [10, 10, 20], armL: [-6, 10, 20] }, 'dimick');
     // The gas, seen as Dimick describes it: a low fog moving in along the ground.
     const front = -200 + u * 150;
     for (let i = 0; i < 8; i++) { const x = front - i * 140, y = 1030 + 30 * Math.sin(i * 1.7 + u * 0.6); ell(g, 'rgba(200,205,210,0.22)', x, y, 260, 60); ell(g, 'rgba(200,205,210,0.18)', x + 60, y + 50, 300, 50); }
@@ -653,19 +683,267 @@ export const SCENES = {
     }
   },
 
-  // In the end they put it out by burying it, under earth and manure.
+  // In the end they put it out by burying it, under earth and manure: shovels first.
   bury(g, u) {
-    vgrad(g, ['#6a6a70', '#a8a098'], 0, 1040);
-    hills(g, 960, 40, '#5a5a52', 5); pines(g, 30, 930, 990, 60, 130, '#3a3a34', 4);
-    rect(g, '#4a3a28', 0, 1040, 1080, 880);
-    const m = 0.75 + 0.25 * clamp01(u / 4.5);
-    ell(g, '#3a2c1e', 420, 1060, 260 * m, 160 * m); rect(g, '#4a3a28', 0, 1060, 1080, 40);
-    derrick(g, 420, 1060 - 140 * m, 260, '#1e1612', 7);
-    for (let k = 0; k < 6; k++) { const a = ((u * 0.4 + k / 6) % 1); ell(g, `rgba(80,80,84,${0.5 * (1 - a)})`, 420 + 40 * Math.sin(k * 2 + u), 900 - a * 600, 40 + a * 70, 30 + a * 50); }
-    for (const [x, y, H, dir, who, ph] of [[640, 1050, 300, -1, 'work4', 0.7], [150, GY, 400, 1, 'work2', 1.3], [800, GY, 420, -1, 'work1', 0]]) {
+    burial(g, u, 0.85);
+    for (const [x, y, H, dir, who, ph] of [[650, 1050, 300, -1, 'work4', 0.7], [160, GY, 400, 1, 'work2', 1.3], [830, GY, 420, -1, 'work1', 0]]) {
       poly(g, '#3a2c1e', [[x + dir * 0.2 * H, y + 4], [x + dir * 0.36 * H, y - 0.13 * H], [x + dir * 0.52 * H, y - 0.17 * H], [x + dir * 0.7 * H, y + 4]]);
-      digger(g, x, y, H, dir, who, u + ph, '#3a2c1e', [420 + dir * -60, 960], [0.5, 0.66, -32, 30, 0]);
+      digger(g, x, y, H, dir, who, u + ph, '#3a2c1e', [430 + dir * -70, 930], [0.5, 0.66, -32, 30, 0]);
     }
+  },
+  // Load after load: barrows of earth and manure wheeled up and tipped on.
+  barrow(g, u) {
+    burial(g, u, 0.55);
+    digger(g, 150, GY, 400, 1, 'work3', u + 0.4, '#3a2c1e', [370, 930], [0.5, 0.66, -32, 30, 0]);
+    poly(g, '#3a2c1e', [[230, GY + 4], [290, GY - 52], [360, GY - 66], [430, GY + 4]]);
+    for (const [t0, who, H] of [[-1.3, 'work1', 420], [1.5, 'work4', 400], [4.3, 'work2', 410]]) {
+      const t = u - t0, stop = 640, v = 190, tIn = (1250 - stop) / v;
+      if (t < 0) continue;
+      const k = Math.min(t, tIn), tip = smooth((t - tIn - 0.15) / 0.45) * (1 - smooth((t - tIn - 1.3) / 0.4)), back = 150 * ramp(t - tIn - 1.7, 0.4);
+      const x = 1250 - v * k + back, wx = x - 0.5 * H;   // the man, and the wheel ahead of him
+      let p = face(walk(steps(v * k - back, H), 14), -1);
+      const a = -tip * 0.9, hx = wx + Math.cos(a) * 0.34 * H, hy = GY - 0.07 * H - 0.2 * H + Math.sin(a) * 0.34 * H + (1 - Math.cos(a)) * 0.2 * H;
+      p = reach(p, 'R', [hx, hy], x, GY, H); p = reach(p, 'L', [hx + 6, hy + 6], x, GY, H);
+      fig(g, x, GY, H, p, who);
+      g.save(); g.translate(wx, GY - 0.07 * H); g.rotate(a);
+      seg(g, '#4a3220', 8, [0, 0], [0.36 * H, -0.2 * H]);                                              // the shafts
+      poly(g, '#5a3e26', [[-0.04 * H, -0.06 * H], [0.26 * H, -0.06 * H], [0.3 * H, -0.2 * H], [-0.12 * H, -0.2 * H]]);   // the tray
+      if (tip < 0.5) ell(g, '#3a2c1e', 0.09 * H, -0.21 * H, 0.17 * H, 0.06 * H);
+      g.restore();
+      ell(g, '#2a1e16', wx, GY - 0.07 * H, 0.07 * H, 0.07 * H); ell(g, '#5a3e26', wx, GY - 0.07 * H, 0.03 * H, 0.03 * H);
+      for (let j = 0; j < 7; j++) { const q = arc(t, tIn + 0.35 + j * 0.05, 0.45, [wx - 0.05 * H, GY - 0.24 * H], [wx - 120 - j * 14, 960 + j * 6], 40); if (q) ell(g, '#3a2c1e', q[0], q[1], 13, 10); }
+    }
+  },
+  // The last of it: the flame goes under, and the men stop.
+  smother(g, u, c) {
+    const out = c.out ?? 2.2, level = 0.3 * (1 - smooth((u - out + 0.8) / 0.8));
+    burial(g, u, level, smooth((u - out) / 0.6));
+    const done = smooth((u - out - 0.3) / 0.6);
+    if (done < 0.5) digger(g, 170, GY, 400, 1, 'work2', u + 1.0, '#3a2c1e', [370, 900], [0.5, 0.66, -32, 30, 0]);
+    else { const j = fig(g, 170, GY, 400, { ...STAND, lean: 10, curl: 14, armR: [30, 8, 40], armL: [40, 8, 60] }, 'work2'); seg(g, '#6a4a2a', 9, [j.handR[0] + 10, j.handR[1] - 60], [j.handR[0] + 40, GY]); }
+    poly(g, '#3a2c1e', [[250, GY + 4], [310, GY - 52], [380, GY - 66], [450, GY + 4]]);
+    // One leans on his shovel; one sits down where he is.
+    const j = fig(g, 800, GY, 420, mix({ ...STAND, yaw: -90, lean: 20, armR: [60, 8, 30], armL: [50, 8, 40] }, { ...STAND, yaw: -70, lean: 6, armR: [50, 8, 70], armL: [150, 20, 110] }, done), 'work1');
+    seg(g, '#6a4a2a', 9, [j.handR[0], j.handR[1] - 30], [j.handR[0] - 16, GY]); rect(g, '#3a3a40', j.handR[0] - 36, GY - 30, 40, 34);
+    const sit = smooth((u - out - 0.6) / 0.7), sp = mix({ ...STAND, yaw: -90, lean: 14 }, { ...SIT, yaw: -90, lean: 24, curl: 16, legR: [70, 6, 60], legL: [60, 6, 50], armR: [50, 8, 30], armL: [44, 8, 30] }, sit);
+    fig(g, 0, 0, 380, sp, 'work4', { hipAt: [650, lerp(GY - hipUp(STAND, 380), GY - 0.25 * 380, sit)] });
+  },
+  // Once it is out the well goes on flowing by itself: men filling barrels at it.
+  flowing(g, u) {
+    vgrad(g, ['#8a96a4', '#c8ccc8'], 0, 1040);
+    hills(g, 960, 40, '#5a6258', 5); pines(g, 24, 930, 990, 60, 130, '#3a4238', 4);
+    rect(g, '#3a3028', 0, 1040, 1080, 880);
+    for (const [x, h, lean] of [[200, 210, 0.12], [262, 150, -0.2], [150, 120, 0.3]]) { g.save(); g.translate(x, 1050); g.rotate(lean); rect(g, '#16100e', -7, -h, 14, h); g.restore(); }   // what is left of the derrick
+    ell(g, '#3a2c1e', 330, 1070, 300, 110); rect(g, '#3a3028', 0, 1070, 1080, 60);
+    rect(g, '#2a2a2e', 318, 900, 24, 80); rect(g, '#2a2a2e', 318, 900, 150, 22);                       // the pipe, and its spout
+    for (let k = 0; k < 9; k++) { const a = (u * 1.6 + k / 9) % 1; ell(g, '#0e0a08', 470 + 26 * a, 912 + a * a * 120, 11, 14); }
+    rect(g, '#4a3220', 440, 1030, 330, 26); rect(g, '#0e0a08', 446, 1024, 318, 10);                    // a trough
+    barrel(g, 720, GY + 4, 46); barrel(g, 930, 1050, 40); barrel(g, 990, 1056, 40);
+    const j = fig(g, 600, GY, 410, { ...STAND, yaw: 90, lean: 22, armR: [70, 8, 20 + 10 * Math.sin(u * 3)], armL: [60, 8, 30] }, 'work3');
+    rect(g, '#6a6a72', j.handR[0] - 10, j.handR[1], 50, 50);
+    const tt = u - 0.8, x = 760 + Math.max(0, tt) * 150, H = 400, r = 48;
+    if (x < 1300) {
+      rollBarrel(g, x + 0.42 * H, GY + 6, r, Math.max(0, tt) * 150 / r);
+      let p = tt < 0 ? { ...STAND, lean: 30 } : walk(steps(tt * 150, H), 34);
+      p = reach(p, 'R', [x + 0.42 * H - r * 0.5, GY - r * 1.7], x, GY, H); p = reach(p, 'L', [x + 0.42 * H - r * 0.7, GY - r * 1.4], x, GY, H);
+      fig(g, x, GY, H, p, 'work2');
+    }
+  },
+
+  // People come running from up and down the creek, and stand on the few rises in the swamp while it fills with oil.
+  gather(g, u) {
+    vgrad(g, ['#2a2440', '#8a4a3a', '#d8864a'], 0, 1040);
+    hills(g, 960, 50, '#2a2230', 8); pines(g, 30, 930, 990, 60, 130, '#1e1a24', 9);
+    rect(g, '#3a3220', 0, 1040, 1080, 880);
+    derrick(g, 170, 1060, 640, '#140c0c', 10); rect(g, '#0e0a08', 160, 390, 20, 680);
+    for (let k = 0; k < 24; k++) { const q = arc((u + k * 0.13) % 1.4, 0, 1.4, [170, 410], [170 + (k % 2 ? 1 : -1) * (60 + (k * 37) % 200), 1070], 60); if (q) ell(g, '#0e0a08', q[0], q[1], 8, 8); }
+    const rises = [[430, 150, 44], [690, 170, 60], [935, 140, 40]];
+    const up = (x) => Math.max(0, ...rises.map(([cx, w, h]) => Math.abs(x - cx) < w ? h * Math.cos((x - cx) / w * Math.PI / 2) ** 2 : 0));
+    for (const [cx, w, h] of rises) { g.fillStyle = '#4a4028'; g.beginPath(); g.moveTo(cx - w, GY + 10); g.quadraticCurveTo(cx, GY - h * 2 + 10, cx + w, GY + 10); g.fill(); }
+    // The oil rising round them.
+    const lvl = 34 * smooth(u / 7);
+    rect(g, '#0e0a08', 0, GY + 8 - lvl, 1080, 150 + lvl); vgrad(g, ['#3a3220', '#1e1a12'], GY + 158, 1920); ell(g, '#3a3220', 540, GY + 162, 700, 26); for (let i = 0; i < 6; i++) ell(g, 'rgba(216,134,74,0.25)', 240 + i * 150 + 30 * Math.sin(u + i), GY + 30 - lvl + (i % 3) * 16, 50, 4);
+    const people = [[400, 'work3', 330, 0, 0], [455, 'gent2', 350, 0, 1], [660, 'work1', 360, 0, 2], [905, 'woman', 330, 0, 3], [960, 'work4', 350, 0, 4],
+      [720, 'gent1', 370, 0.2, 5], [690, 'boy', 250, 1.3, 6], [760, 'work2', 380, 2.4, 7], [500, 'gent3', 360, 3.3, 8], [860, 'shop', 350, 4.2, 9]];
+    for (const [tx, who, H, t0, i] of people) {
+      const y = (x) => GY + 6 - up(x);
+      if (!t0) { fig(g, tx, y(tx), H, { ...STAND, yaw: -70, lean: -2 + 2 * Math.sin(u * 1.3 + i), armR: i % 2 ? [120 + 14 * Math.sin(u * 4 + i), 14, 20] : [8, 10, 10], armL: [-4, 10, 10] }, who); continue; }
+      const D = 1250 - tx, T = 1.9 * D / (RUN_V * H / 420), k = clamp01((u - t0) / T), d = D * (1 - (1 - k) ** 2), x = 1250 - d;
+      if (u < t0) continue;
+      const pose = k < 0.9 ? face(run(steps(d, H, RUN)), -1) : mix(face(run(steps(d, H, RUN)), -1), { ...STAND, yaw: -70, armR: [130, 14, 10], armL: [-4, 10, 10] }, smooth((k - 0.9) / 0.1));
+      fig(g, x, y(x), H, pose, who);
+    }
+  },
+
+  // The people who had been watching come out of the fire alight, one after another, in every direction.
+  candle(g, u, c) {
+    if (c.from !== undefined) u -= c.from;
+    nightFireBg(g, u, 0, 540);
+    const cast = ['work4', 'gent2', 'work2', 'work3', 'gent3', 'work1', 'shop', 'gent1', 'woman', 'boy'];
+    const men = Array.from({ length: 46 }, (_, i) => { const d = (i * 7) % 10 / 10, t0 = 0.1 + i * 0.3; return [t0, i % 2 ? 1 : -1, (i % 10 === 9 ? 0.7 : 1) * lerp(250, 410, d), lerp(1056, GY + 14, d), cast[i % 10], i % 5 === 1 ? t0 + 0.9 + d : 0]; })
+      .filter((m) => u > m[0] && u < m[0] + 6).sort((a, b) => a[3] - b[3]);
+    for (const [t0, dir, H, y, who, fallAt] of men) {
+      const tt = u - t0; if (tt < 0) continue;
+      const v = RUN_V * H / 420, stop = fallAt ? fallAt - t0 : 1e9, d = v * ramp(Math.min(tt, stop), 0.3) + v * coast(tt - stop), x = 540 + dir * (30 + d);
+      if (x < -200 || x > 1280) continue;
+      const fl = (seed, sx, sy, w, h) => blaze(g, sx, sy, w, h, u * 1.4 + seed, seed, 3);
+      let pose = face({ ...run(steps(d, H, RUN)), armR: [150 + 30 * Math.sin(u * 14 + t0), 20, 30], armL: [130 + 30 * Math.cos(u * 12 + t0), 20, 40] }, dir), hipAt, rot = 0;
+      const k = smooth((tt - stop) / 0.45);
+      if (k > 0) { pose = mix(pose, face({ ...LIE, armR: [160, 10, 30], armL: [150, 10, 40], legR: [4, 6, 10], legL: [-6, 6, 20] }, dir), k); rot = dir * 86 * k; }
+      hipAt = [x + dir * 50 * k, lerp(y - (pose.air || 0) * H - hipUp(pose, H), y - 0.07 * H, k)];
+      const m = fig(null, 0, 0, H, pose, who, { hipAt, rot, measure: true });
+      fl(t0 * 10, m.neck[0] - dir * 0.16 * H, m.hip[1] + 0.12 * H, 0.5 * H, 1.5 * H * (1 - 0.5 * k));       // the sheet of flame, far above the head
+      fig(g, 0, 0, H, pose, who, { hipAt, rot });
+      fl(t0 * 10 + 5, m.hip[0] - dir * 0.04 * H, m.hip[1] + 0.05 * H, 0.22 * H, 0.42 * H);
+      for (let j = 1; j < 5; j++) { const bx = x - dir * j * 0.5 * H; if (dir * (bx - 540) > 40) blaze(g, bx, y + 6, 0.16 * H, 0.2 * H * (1 - j / 6), u, j + t0 * 7, 2); }   // fire dripped behind
+    }
+    nightFireFg(g, u, 0);
+  },
+
+  // The man on the tiers of barrels. c.run: when he turns and runs; c.fall: when he reaches the gap.
+  tiers(g, u, c) {
+    const H = 300, x0 = 300, V = RUN_V * H / 420, r = 44, top = GY - 3.73 * r;
+    const D = V * ramp(c.fall - c.run, 0.4), dist = V * ramp(Math.min(u, c.fall) - c.run, 0.4) + V * coast(u - c.fall, 0.1);
+    nightFireBg(g, u, dist * 0.6, -60, 5000);
+    poly(g, '#1a1014', [[0, 880], [1080, 620], [1080, 1100], [0, 1100]]);                              // the foot of the hill behind
+    pines(g, 14, 760, 860, 90, 150, '#120a0e', 21, dist * 0.5);
+    const gap = x0 + D + 26, base = -dist - 600, n0 = Math.floor((-80 - base) / (2 * r)), gapEnd = gap + 5.4 * r, last = gap + 10.5 * r;
+    const lit = clamp01((u - c.run + 2) / 2);
+    for (let k = n0; k < n0 + 16; k++) {
+      const cx = base + k * 2 * r, wx = cx + dist;   // wx: where it stands in the world
+      if (wx > last) continue;
+      if (!(wx > gap - r * 0.4 && wx < gapEnd - r)) barrelHead(g, cx, GY, r, k % 3 ? '#8a5a2c' : '#7a5026');
+      if (!(wx + r > gap && wx + r < gapEnd) && wx + r < last - r) barrelHead(g, cx + r, GY - 1.73 * r, r, k % 2 ? '#8a5a2c' : '#946230');
+      if (k % 3 === 0 && wx < gap - 200) blaze(g, cx + r, top + 6, 70, 110 + 50 * lit, u, k, 3);         // the near end already alight
+    }
+    // Friends, a dozen feet off, held back by the heat.
+    const fx = gap - dist + 520, held = smooth((u - c.fall) / 0.5);
+    for (const [dx, who, Hf, ph] of [[0, 'work3', 310, 0], [90, 'gent2', 320, 1.2]]) {
+      const step = 26 * Math.sin(u * 2.2 + ph) * held;
+      fig(g, fx + dx - step, GY, Hf, { ...STAND, yaw: -80, lean: lerp(4, -8 + 14 * Math.max(0, Math.sin(u * 2.2 + ph)), held), legR: [14 + step * 0.4, 6, 8], legL: [-12, 6, 6],
+        armR: lerp(20, ph ? 150 : 96, held) === 0 ? [0, 10, 0] : [lerp(20, ph ? 150 : 96, held), 14, ph ? 110 : 10], armL: [lerp(0, 140, held), 16, 100] }, who);
+    }
+    for (let i = 0; i < 6; i++) { const hx = gap - dist + 150 + i * 60; g.strokeStyle = `rgba(255,170,90,${0.22 * held})`; g.lineWidth = 6; g.beginPath(); for (let y = top - 260; y < GY; y += 20) g.lineTo(hx + 12 * Math.sin(y * 0.05 + u * 6 + i), y); g.stroke(); }
+    // The man.
+    const stand = { ...STAND, yaw: -80, lean: -4, armR: [150, 14, 30], armL: [20, 10, 20] };
+    let pose, hip, rot = 0;
+    const gait = run(steps(dist, H, RUN)), k = smooth((u - c.fall) / 0.4);
+    if (u < c.run) pose = stand; else if (u < c.run + 0.3) pose = mix(stand, gait, smooth((u - c.run) / 0.3)); else pose = gait;
+    if (k > 0) { pose = mix(pose, { ...STAND, lean: 40, curl: 20, armR: [170, 20, 10], armL: [160, 20, 20], legR: [50, 6, 80], legL: [10, 6, 40] }, k); rot = 30 * k; }
+    hip = [x0 + (gap - dist - x0 + 2.2 * r) * k, lerp(top - (pose.air || 0) * H - hipUp(pose, H), GY - 0.2 * H, k * k)];
+    const m = fig(null, 0, 0, H, pose, 'work1', { hipAt: hip, rot, measure: true });
+    if (u > c.run - 0.6) blaze(g, m.neck[0] - 30, m.hip[1], 110, 330, u * 1.4, 3, 3);
+    fig(g, 0, 0, H, pose, 'work1', { hipAt: hip, rot });
+    if (k > 0) { const gx = gap - dist + 2.2 * r; blaze(g, gx, GY + 6, 4.4 * r, 520 * k, u, 9, 5); for (const dx of [-2.2, 2.2]) barrelHead(g, gx + dx * r * 1.45, GY, r); }
+    nightFireFg(g, u, dist, 5000);
+  },
+
+  // One struggles out by himself; they wrap him in a blanket and carry him away.
+  blanket(g, u, c) {
+    if (c.skip !== undefined) u -= c.skip;
+    nightFireBg(g, u, 0, 60);
+    const H = 400, wrap = 2.6, d = 110 * Math.min(u, 1.5), x = 330 + d;
+    const st = { ...walk(steps(d, H, 0.36), 22, 0.36), curl: 16, armR: [70 + 14 * Math.sin(u * 5), 14, 30], armL: [50 + 14 * Math.cos(u * 4), 14, 40] };
+    const kneel = { ...STAND, lean: 34, curl: 24, legR: [84, 6, 150], legL: [14, 6, 110], armR: [40, 12, 20], armL: [30, 12, 30] };
+    const blanketCol = '#9a968a';
+    if (u < wrap) {
+      const k = smooth((u - 1.5) / 0.6), pose = mix(st, kneel, k);
+      const m = fig(g, 0, 0, H, pose, 'burnt', { hipAt: [x, lerp(GY - hipUp(st, H), GY - 0.25 * H, k)] });
+      blaze(g, m.neck[0] - 30, m.hip[1], 60, 130 * (1 - smooth((u - 0.4) / 1.4)), u, 4, 2);
+      for (let j = 0; j < 4; j++) { const a = (u * 0.7 + j / 4) % 1; ell(g, `rgba(120,110,110,${0.4 * (1 - a)})`, m.neck[0] - 10 + 20 * Math.sin(j + u), m.neck[1] - 30 - a * 220, 24 + a * 40, 18 + a * 30); }
+      // Two men come for him with a blanket held between them.
+      const kk = smooth((u - 0.7) / 1.5), ax = lerp(1300, x + 170, kk), bx = lerp(1420, x + 290, kk);
+      const A = fig(g, ax, GY, 410, reach(face(run(steps(1300 - ax, 410, RUN)), -1), 'R', [ax - 70, GY - 250], ax, GY, 410), 'work2');
+      const B = fig(g, bx, GY, 400, reach(face(run(steps(1420 - bx, 400, RUN)), -1), 'R', [bx - 80, GY - 240], bx, GY, 400), 'work3');
+      const over = smooth((u - 2.2) / 0.4);
+      g.fillStyle = blanketCol; g.beginPath(); g.moveTo(lerp(A.handR[0], x - 70, over), lerp(A.handR[1], GY - 330, over)); g.lineTo(lerp(B.handR[0], x + 90, over), lerp(B.handR[1], GY - 310, over));
+      g.quadraticCurveTo(lerp(B.handR[0], x + 120, over), lerp(B.handR[1] + 170, GY - 60, over), lerp((A.handR[0] + B.handR[0]) / 2 + 30, x + 80, over), lerp(A.handR[1] + 190, GY - 10, over));
+      g.quadraticCurveTo(lerp(A.handR[0] - 10, x - 100, over), lerp(A.handR[1] + 170, GY - 60, over), lerp(A.handR[0], x - 70, over), lerp(A.handR[1], GY - 330, over)); g.fill();
+    } else carry(g, u - wrap - 0.7, x + 10, 1500, 99, 0.85, 'burnt', blanketCol, smooth((u - wrap) / 0.7));
+    nightFireFg(g, u, 0);
+  },
+
+  // A woman wades nearly across the creek before she knows what she is doing; a man climbs the hill behind the well,
+  // sure it is the day of judgment. c.hill: when he is spoken of.
+  flee(g, u, c) {
+    vgrad(g, ['#1a0e14', '#5a2014', '#c0481c'], 0, 1010);
+    smokeColumn(g, 240, 640, u, 0.7);
+    g.globalCompositeOperation = 'lighter'; glowAt(g, 240, 800, 800, '255,120,40', 0.45 + 0.06 * Math.sin(u * 11)); g.globalCompositeOperation = 'source-over';
+    fire(g, 240, 960, 0.5, u); derrick(g, 240, 955, 200, '#120a0a', 6);
+    blaze(g, 400, 962, 110, 150, u, 5, 4); blaze(g, 110, 962, 130, 120, u, 6, 4);
+    // The hill behind the well.
+    poly(g, '#1c1016', [[330, 1010], [600, 800], [1080, 330], [1080, 1010]]);
+    for (let i = 0; i < 16; i++) { const k = i / 15, hx = 420 + k * 640 + (i % 3) * 14, hy = 930 - k * 560 + (i % 2) * 40; poly(g, '#120a0e', [[hx, hy - 110], [hx - 30, hy], [hx + 30, hy]]); }
+    const th = c.hill ?? 3.5, tc = Math.max(0, u - th + 0.6), cd = 95 * tc, cx = 560 + cd * 0.76, cy = 838 - cd * 0.66;
+    if (cx < 1120) {
+      const look = Math.sin(tc * 1.4) > 0.86;
+      const p = { ...walk(steps(cd, 190, 0.5), 30, 0.5), yaw: 90, armR: [120 + 30 * Math.sin(tc * 7), 14, 30], armL: [110 + 30 * Math.cos(tc * 7), 14, 40], curl: look ? -20 : 10 };
+      fig(g, cx, cy, 190, look ? { ...p, twist: 30 } : p, 'gent3', { rot: -30 });
+    }
+    // The creek, in front.
+    rect(g, '#22140e', 0, 1000, 1080, 40);
+    vgrad(g, ['#2a2030', '#14101c'], 1030, 1920);
+    for (let i = 0; i < 9; i++) ell(g, `rgba(255,${130 + (i % 3) * 30},50,${0.2 + 0.1 * Math.sin(u * 3 + i)})`, 120 + i * 105 + 20 * Math.sin(u * 0.8 + i), 1070 + (i % 4) * 38, 70 - (i % 3) * 14, 5);
+    const stop = 4.2, wd = 135 * (Math.min(u, stop) + coast(u - stop, 0.3)), wx = 170 + wd, turn = smooth((u - stop - 0.5) / 0.6);
+    const bob = 8 * Math.sin(wd / 28);
+    const wp = { ...STAND, yaw: lerp(90, -60, turn), lean: lerp(14, 0, turn), legR: [20 * Math.sin(wd / 28), 6, 14], legL: [-20 * Math.sin(wd / 28), 6, 14],
+      armR: [lerp(100 + 20 * Math.sin(wd / 28), 60, turn), 40, lerp(30, 120, turn)], armL: [lerp(100 - 20 * Math.sin(wd / 28), 20, turn), 40, 30] };
+    fig(g, 0, 0, 400, wp, 'woman', { hipAt: [wx, 1078 + bob] });
+    g.fillStyle = 'rgba(30,22,36,0.93)'; g.fillRect(0, 1066, 1080, 900);                                // the water she is waist-deep in
+    for (let j = 0; j < 3; j++) { const a = ((u * 0.9 + j / 3) % 1); g.strokeStyle = `rgba(255,170,110,${0.5 * (1 - a) * (u < stop + 0.5 ? 1 : 0.4)})`; g.lineWidth = 4; g.beginPath(); g.ellipse(wx - 20 * a, 1068, 50 + a * 90, 6 + a * 8, 0, 0, TAU); g.stroke(); }
+    for (let i = 0; i < 5; i++) ell(g, `rgba(255,150,60,${0.16 + 0.08 * Math.sin(u * 3 + i)})`, 200 + i * 190 + 20 * Math.sin(u + i), 1120 + (i % 3) * 40, 80, 5);
+  },
+
+  // Hundreds more were on their way. c.flash: the explosion, seen from the road.
+  stillcoming(g, u, c) {
+    const fl = c.flash ?? 1.4, lit = smooth((u - fl) / 0.3), bang = Math.exp(-Math.max(0, u - fl) * 3) * (u > fl ? 1 : 0);
+    vgrad(g, ['#2a2440', lit > 0 ? '#7a3424' : '#6a4a4a', lit > 0 ? '#e0662a' : '#b8845a'], 0, 1040);
+    if (lit > 0) { smokeColumn(g, 70, 760, u - fl, 0.5 * lit); g.globalCompositeOperation = 'lighter'; glowAt(g, 60, 900, 700 + 500 * bang, '255,130,50', 0.5 * lit + 0.4 * bang); g.globalCompositeOperation = 'source-over'; blaze(g, 60, 990, 260 * lit, 420 * lit, u, 3, 5); }
+    // With c.track the view runs alongside them until the flash; without it they run into a standing view.
+    const VREF = 520, pan = c.track ? VREF * (Math.min(u, fl) + coast(u - fl, 0.2)) : 0;
+    hills(g, 960, 50, '#2a2230', 8, -pan * 0.08); pines(g, 34, 930, 1000, 70, 150, '#1a1620', 9);
+    rect(g, '#3a3024', 0, 1040, 1080, 880); rect(g, '#4a3e2c', 0, 1070, 1080, 70);
+    if (c.track) for (let k = 0; k < 14; k++) { const y = 1052 + (k * 37) % 120, f = 0.6 + (y - 1052) / 150; rect(g, 'rgba(20,14,10,0.5)', ((k * 211 + pan * f) % 1500) - 200, y, 90 * f, 6); }
+    const r = rng(91), who = ['work1', 'gent2', 'work3', 'woman', 'work4', 'gent1', 'boy', 'work2', 'shop', 'gent3'];
+    const crowd = Array.from({ length: 16 }, (_, i) => ({ xf: 120 + ((i * 7) % 16) * 54 + r() * 30, depth: r(), delay: r() * 0.5, i })).sort((a, b) => a.depth - b.depth);
+    for (const p of crowd) {
+      const H = (p.i % 10 === 6 ? 0.7 : 1) * lerp(250, 410, p.depth), y = lerp(1050, GY + 30, p.depth), v = RUN_V * H / 420, ts = fl + p.delay * 0.4;
+      const d = v * Math.min(u, ts) + v * coast(u - ts, 0.2), x = c.track ? p.xf + (v - VREF) * 0.25 * (ts + 0.2 - Math.min(u, ts) - coast(u - ts, 0.2)) : p.xf + v * (ts + 0.2) - d, k = smooth((u - ts) / 0.5);
+      const awe = { ...STAND, yaw: -75, lean: -8, armR: p.i % 3 ? [130, 20, 110] : [10, 10, 10], armL: p.i % 2 ? [120, 20, 100] : [-4, 10, 10] };
+      fig(g, x, y, H, k > 0 ? mix(face(run(steps(d, H, RUN)), -1), awe, k) : face(run(steps(d, H, RUN)), -1), who[p.i % 10]);
+    }
+    if (lit > 0) { g.fillStyle = `rgba(255,120,40,${0.08 * lit + 0.3 * bang})`; g.fillRect(-200, -400, 1500, 2600); }
+  },
+
+  // The nineteen. Twelve take their names from the list as they are read; seven have none on it.
+  // c.count: when they appear; c.names: when each of ROLL is read; c.seven: the unnamed; c.others: all but Rouse.
+  roll(g, u, c) {
+    rect(g, '#16121a', -200, -400, 1500, 2600);
+    glowAt(g, 540, 560, 700, '90,60,60', 0.35);
+    const t0 = c.count ?? -9, names = c.names || [], seven = c.seven ?? 1e9, others = c.others ?? 1e9;
+    const place = (i) => [150 + (i % 10) * 87 + (i >= 10 ? 43 : 0), i < 10 ? 440 : 628];
+    let named = 0;
+    for (let i = 0; i < 19; i++) {
+      const [x, y] = place(i), appear = smooth((u - t0 - i * 0.07) / 0.3), n = ROLL_AT.indexOf(i);
+      if (appear <= 0) continue;
+      const read = n >= 0 && names[n] !== undefined ? smooth((u - names[n]) / 0.35) : 0, boy = n === 10, H = boy ? 118 : 160;
+      const hop = read > 0 && read < 1 ? 0.06 * Math.sin(Math.PI * read) : 0;
+      const pose = { ...STAND, yaw: 20 - (i % 5) * 9, air: hop };
+      const pulse = n < 0 && u > seven ? 0.35 + 0.25 * Math.sin((u - seven) * 3 + i) : 0;
+      const dim = n === 11 && u > others ? 0.45 * smooth((u - others) / 0.5) : 0;
+      stick(g, x, y, H, pose, pulse ? `rgb(${74 + 90 * pulse | 0},${70 + 86 * pulse | 0},${80 + 90 * pulse | 0})` : '#4a4650', { alpha: appear * (1 - read) });
+      if (read > 0) { fig(g, x, y, H, pose, ROLL[n][2], { alpha: read * (1 - dim) }); named++; }
+    }
+    // The list, as it is read.
+    names.forEach((t, n) => {
+      const k = smooth((u - t) / 0.3); if (k <= 0) return;
+      const slot = n === 11 ? 0 : n + 1, x = slot < 6 ? 104 : 556, y = 722 + (slot % 6) * 74, fresh = u - t < 1.2 && n !== 11;
+      g.globalAlpha = k * (n === 11 && u > others ? 0.55 : 1);
+      label(g, ROLL[n][0], x, y, 37, fresh ? '#ffd23f' : '#f6efe2', 800);
+      if (ROLL[n][1]) label(g, ROLL[n][1], x, y + 30, 24, '#c8c0b6', 600);
+      g.globalAlpha = 1;
+    });
+    if (u > t0 + 0.4) { g.globalAlpha = smooth((u - t0 - 0.4) / 0.4); label(g, '19', 540, 222, 130, '#ffd23f', 900, 'center'); label(g, 'died of the fire', 540, 264, 34, '#f6efe2', 700, 'center'); g.globalAlpha = 1; }
   },
 
   // Rouse is carried in to the shanty and laid on a workman's bed. Also used, at night outside, for the last line.
@@ -676,10 +954,28 @@ export const SCENES = {
     carry(g, u, 0, 620, 4.0);
   },
   // The two men who carried him out from the fire.
-  gentlemen(g, u) {
+  gentlemen(g, u, c) {
     nightFireBg(g, u, 0);
-    carry(g, u, 20, 1400, 99, 0.7);
+    const [head, feet] = carry(g, u, 20, 1400, 99, 0.7);
     nightFireFg(g, u, 0);
+    for (const [x, name, t] of [[feet, 'Uriah Smith', c.smith], [head, 'E. N. Wheeler', c.wheeler]]) {
+      if (t === undefined || u < t) continue;
+      g.globalAlpha = clamp01((u - t) / 0.35); label(g, name, x, GY - 470, 46, '#f4e6c8', 800, 'center'); g.globalAlpha = 1;
+    }
+  },
+  // The two of them afterwards, by day: named, and a hundred dollars each.
+  named(g, u, c) {
+    dayBg(g);
+    const H = 430, shake = clamp01((u - (c.shake ?? 1.2)) / 0.5), pump = shake * 10 * Math.sin(u * 7), mid = [540, GY - 0.52 * H + pump];
+    const men = [[410, 1, 'work2', 'Uriah Smith', 5], [670, -1, 'work1', 'E. N. Wheeler', 6]];
+    for (const [x, dir, who, name, seed] of men) {
+      let p = face(talk(u, seed, { ...STAND, lean: 4 }, 0.5), dir);
+      if (shake > 0) p = mix(p, reach(p, 'R', mid, x, GY, H), shake);
+      fig(g, x, GY, H, p, who);
+      const a = clamp01((u - (c.names ?? 0.3)) / 0.4);
+      g.globalAlpha = a; label(g, name, x + dir * -60, GY - H - 50, 46, '#1c1410', 800, 'center');
+      label(g, '$100', x + dir * -60, GY - H - 110, 84, '#7a4a08', 900, 'center'); g.globalAlpha = 1;
+    }
   },
 
   // Water from a spoon; a man writing down the will.
@@ -825,20 +1121,22 @@ export function draw2d(g, name, u, c, W, H) {
 }
 
 // Two men carry Rouse, lying face up between them, along the floor from x0 to x1, then lay him down by tEnd.
-function carry(g, u, x0, x1, tEnd, speed = 1) {
+function carry(g, u, x0, x1, tEnd, speed = 1, who = 'rouse', blanket = null, lift = 1) {
   const H = 400, dur = Math.min(tEnd - 0.8, (x1 - x0) / (170 * speed));
   const k = clamp01(u / dur), mid = lerp(x0, x1, k), lower = smooth((u - dur) / 0.8);
   const walking = k < 1;
-  const rh = [mid, lerp(890, 935, lower)];
-  const R = fig(g, 0, 0, 380, { ...LIE, yaw: -90, legR: [6, 6, 14], legL: [10, 6, 20], armR: [24, 8, 10], armL: [30, 8, 10] }, 'rouse', { hipAt: rh, rot: 90, measure: true });
+  const rh = [mid, lerp(GY - 30, lerp(890, 935, lower), lift)];
+  const R = fig(g, 0, 0, 380, { ...LIE, yaw: -90, legR: [6, 6, 14], legL: [10, 6, 20], armR: [24, 8, 10], armL: [30, 8, 10] }, who, { hipAt: rh, rot: 90, measure: true });
   const knees = [lerp(R.hip[0], (R.footR[0] + R.footL[0]) / 2, 0.55), lerp(R.hip[1], (R.footR[1] + R.footL[1]) / 2, 0.55) + 10];
   const shoulders = [R.neck[0] - 20, R.neck[1] + 14];
   const men = [[shoulders[0] + 110, 'work1', 0, shoulders], [knees[0] - 120, 'work2', 0.5, knees]];
   for (const [x, who, ph, grip] of men.slice(1)) drawCarrier(x, who, ph, grip);
-  fig(g, 0, 0, 380, { ...LIE, yaw: -90, legR: [6, 6, 14], legL: [10, 6, 20], armR: [24, 8, 10], armL: [30, 8, 10] }, 'rouse', { hipAt: rh, rot: 90 });
+  fig(g, 0, 0, 380, { ...LIE, yaw: -90, legR: [6, 6, 14], legL: [10, 6, 20], armR: [24, 8, 10], armL: [30, 8, 10] }, who, { hipAt: rh, rot: 90 });
+  if (blanket) { g.fillStyle = blanket; g.beginPath(); g.moveTo(shoulders[0] + 24, shoulders[1] - 34); g.lineTo(knees[0] - 30, knees[1] - 40); g.quadraticCurveTo(knees[0] - 20, knees[1] + 60, lerp(knees[0], shoulders[0], 0.5), knees[1] + 44); g.quadraticCurveTo(shoulders[0] + 30, shoulders[1] + 50, shoulders[0] + 24, shoulders[1] - 34); g.fill(); }
   for (const [x, who, ph, grip] of men.slice(0, 1)) drawCarrier(x, who, ph, grip);
+  return men.map((m) => m[0]);
   function drawCarrier(x, who, ph, grip) {
-    let p = walking ? walk(steps(u * 170 * speed, H) + ph, 8) : { ...STAND, lean: lerp(8, 30, lower) };
+    let p = walking ? walk(steps(Math.max(0, u) * 170 * speed, H) + ph, 8) : { ...STAND, lean: lerp(8, 30, lower) };
     p = reach(p, 'R', grip, x, GY, H); p = reach(p, 'L', [grip[0] - 10, grip[1] + 4], x, GY, H);
     fig(g, x, GY, H, p, who);
   }
