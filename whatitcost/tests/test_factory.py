@@ -164,3 +164,10 @@ def test_review_page_requires_the_password_and_records_a_decision(store, monkeyp
     assert page.status_code == 200 and b"Carnegie Hero Fund" in page.data and b"[ok]" in page.data
     assert c.post("/review/harwick", data={"status": "approved"}, headers=auth).status_code == 302
     assert store.dossiers()[0]["status"] == "approved"
+
+
+def test_seed_loads_leads_txt_once(store):
+    run.seed(store)
+    run.seed(store)
+    leads = store.q("SELECT title, hint FROM leads")
+    assert len(leads) == 5 and store.next_lead()["hint"].startswith("1904")

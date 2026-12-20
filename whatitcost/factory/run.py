@@ -1,7 +1,7 @@
 """run.py: the cron entry point. Researches one queued lead and stops.
 
   python -m factory.run            research the next queued lead
-  python -m factory.run seed       load leads.txt into the queue (title | hint per line)
+  python -m factory.run seed       load leads.txt into the queue (title | hint per line); an empty ledger seeds itself
 """
 from __future__ import annotations
 
@@ -37,15 +37,20 @@ def run_once(store: Store, client, fetch=None) -> str:
     return f"{lead['lead_id']}: {'gate_failed' if problems else 'pending review'}, ${cost:.2f}"
 
 
+def seed(store: Store) -> None:
+    for line in (Path(__file__).parent.parent / "leads.txt").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            title, _, hint = line.partition("|")
+            store.add_lead(title.strip(), hint.strip())
+
+
 def main() -> None:
     store = Store()
-    if sys.argv[1:] == ["seed"]:
-        for line in (Path(__file__).parent.parent / "leads.txt").read_text().splitlines():
-            if line.strip() and not line.startswith("#"):
-                title, _, hint = line.partition("|")
-                store.add_lead(title.strip(), hint.strip())
+    if sys.argv[1:] == ["seed"] or not store.q("SELECT 1 AS x FROM leads LIMIT 1"):
+        seed(store)   # an empty ledger seeds itself, so the first cron run needs no shell access
         print(f"{len(store.q('SELECT 1 AS x FROM leads'))} leads in the queue")
-        return
+        if sys.argv[1:] == ["seed"]:
+            return
     import anthropic
     print(run_once(store, anthropic.Anthropic()))
 
