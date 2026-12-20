@@ -32,14 +32,17 @@ function view(aspect, far = 3000) { return new THREE.PerspectiveCamera(FOV, aspe
 // Camera at distance d from target, from direction (yaw, pitch); the target sits `rise` of the half-height above centre,
 // so subjects land high in the frame, clear of the captions.
 let LAST = null;   // the last orbit, so the film can re-frame the same subject from another angle
+// d is given for the base lens (FOV); a wider camera comes in closer so the subject keeps its size.
 function orbit(camera, target, d, yaw, pitch, rise = 0.3) {
   LAST = { target: target.clone(), d, yaw, pitch, rise };
+  const tf = Math.tan((camera.fov / 2) * Math.PI / 180);
+  d *= TAN / tf;
   const c = Math.cos(pitch);
   camera.position.set(target.x + d * c * Math.sin(yaw), target.y + d * Math.sin(pitch), target.z + d * c * Math.cos(yaw));
   camera.lookAt(target);
   camera.updateMatrixWorld();
   const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-  camera.lookAt(target.clone().addScaledVector(up, -rise * d * TAN));
+  camera.lookAt(target.clone().addScaledVector(up, -rise * d * tf));
 }
 
 function glowTexture(inner = 'rgba(255,214,140,1)', mid = 'rgba(255,160,70,0.45)') {
@@ -105,7 +108,7 @@ function fit(tags, camera) {
   for (const s of tags) {
     if (!s.visible) continue;
     const d = camera.position.distanceTo(s.getWorldPosition(new THREE.Vector3()));
-    const hh = s.h * 2 * d * TAN;
+    const hh = s.h * 2 * d * Math.tan((camera.fov / 2) * Math.PI / 180);
     s.scale.set(hh * 4, hh, 1);
   }
 }
@@ -825,10 +828,10 @@ function yardSet(aspect, cue) {
   const smoke = puffs(scene, [[-8.2, 7, -3]], { per: 10, rise: 1.6, size: 0.9, life: 5, shade: [0.55, 0.55, 0.58], drift: 0.9, seed: 111 });
   box(scene, dark, 6, 0.25, 0.25, -5, 1.6, -0.5);   // drive shaft from the engine house to the rig
   // The hand pump: a post and its lever.
-  box(scene, dark, 0.25, 1.2, 0.25, 1.6, 0.6, 1.6);
-  const lever = new THREE.Group(); lever.position.set(1.6, 1.2, 1.6); scene.add(lever);
+  box(scene, dark, 0.25, 1.2, 0.25, 3.4, 0.6, 1.6);
+  const lever = new THREE.Group(); lever.position.set(3.4, 1.2, 1.6); scene.add(lever);
   box(lever, plank, 2.6, 0.12, 0.12, 0.6, 0, 0);
-  const tub = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.45, 0.7, 10), flat(0x7a5432)); tub.position.set(0.4, 0.35, 2.6); scene.add(tub);
+  const tub = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.45, 0.7, 10), flat(0x7a5432)); tub.position.set(2.6, 0.35, 2.8); scene.add(tub);
   // The pile, three rows deep and growing.
   const spots = [];
   for (let row = 0; row < 3; row++) for (let i = 0; i < 12 - row * 2; i++) for (let d = 0; d < 2; d++) spots.push([4.5 + i * 0.86 + row * 0.43, row * 1.1, -4 - d * 0.9 - row * 0.2]);
@@ -849,7 +852,7 @@ function yardSet(aspect, cue) {
       pile.count = Math.round(spots.length * clamp01((T - cue.pump) / (cue.full - cue.pump)));
       const push = smooth(u / dur);
       if (key === 'wide') orbit(camera, V(-2, 4, 0), lerp(36, 32, push), 0.55, 0.16, 0.3);
-      else if (key === 'pump') orbit(camera, V(2.0, 1.1, 1.8), lerp(8.5, 7.5, push), 0.95, 0.16, 0.3);
+      else if (key === 'pump') orbit(camera, V(3.6, 1.1, 1.9), lerp(8.5, 7.5, push), 1.2, 0.16, 0.3);
       else orbit(camera, V(7, 1.2, -3), lerp(17, 15, push), 0.25, 0.2, 0.3);   // pile
     },
   };
@@ -1117,6 +1120,17 @@ export async function buildShot(aspect) {
   const barrel = barrelSet(aspect);
   barrel.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.92, dy: 0.2, dp: 0.03 }, { k: 1.1, dy: -0.2, dp: 0.06 }, { k: 0.96, dy: -0.1, dp: 0 }];
   const county = countySet(aspect);
+  // Drone moves on every 3D shot: a wide lens, low over the ground, sweeping sideways and flying in or out across each
+  // shot (alternating). Interiors, the cross-section and the will page move less so they stay readable and in the room.
+  const DRONE = {
+    out: { fov: 54, sweep: 0.5, dolly: 0.22, low: 0.6 }, air: { fov: 50, sweep: 0.45, dolly: 0.2, low: 0.8 },
+    room: { fov: 44, sweep: 0.2, dolly: 0.1, low: 0.9 }, flat: { fov: 40, sweep: 0.1, dolly: 0.1, low: 1 },
+    still: { fov: FOV, sweep: 0, dolly: 0, low: 1 },
+  };
+  for (const [set, d] of [[lamp, 'room'], [section, 'flat'], [yard, 'out'], [bottle, 'room'], [valley, 'air'], [fire, 'out'], [after, 'out'],
+    [will, 'flat'], [shanty, 'room'], [barrel, 'room'], [county, 'out']]) set.drone = DRONE[d];
+  hotel.drone = (key) => key === 'outside' ? DRONE.out : DRONE.room;
+  yard.drone = (key) => key === 'pump' ? DRONE.room : DRONE.out;   // the pump close-up: a tight move, clear of the derrick's legs
   const stacks = barrelStacks(aspect);
   const stackSet = { scene: stacks.scene, camera: stacks.camera, update(T, key, u) { stacks.update(Math.min(3.99, u * 0.9)); } };
   const lampCue = { whale: at('In the 1850s', 'Whale'), camphene: at('In the 1850s', 'camphene'), coal: at('In the 1850s', 'coal.'),
@@ -1246,10 +1260,16 @@ export async function buildShot(aspect) {
       const [, set, key, times, v, start, end] = SHOTS[i];
       LAST = null;
       set.update(T, key, T - start, end - start, times);
-      if (v > 0 && LAST) {
-        const P = (set.presets || PRESETS)[v % 4], o = LAST;
-        orbit(set.camera, o.target, o.d * P.k, o.yaw + P.dy, Math.min(1.52, Math.max(-0.1, o.pitch + P.dp)), o.rise);
-        set.scene.traverse((s) => { if (s.isSprite && s.h && s.visible) fit([s], set.camera); });
+      if (LAST && set.drone) {
+        let { target, d, yaw, pitch, rise } = LAST;
+        if (v > 0) { const P = (set.presets || PRESETS)[v % 4]; d *= P.k; yaw += P.dy; pitch += P.dp; }
+        const D = typeof set.drone === 'function' ? set.drone(key) : set.drone;
+        const t0 = SHOTS[i][0], t1 = i + 1 < SHOTS.length ? SHOTS[i + 1][0] : tl.duration, s = smooth((T - t0) / (t1 - t0));
+        const side = i % 2 ? 1 : -1, fly = (i >> 1) % 2 ? 2 * s - 1 : 1 - 2 * s;
+        set.camera.fov = D.fov; set.camera.updateProjectionMatrix();
+        orbit(set.camera, target, d * (1 + D.dolly * fly), yaw + side * D.sweep * (2 * s - 1),
+          Math.min(1.52, Math.max(D.low < 1 ? 0.04 : -0.1, pitch * D.low)), rise);
+        set.scene.traverse((o) => { if (o.isSprite && o.h && o.visible) fit([o], set.camera); });
       }
       film.scene = set.scene; film.camera = set.camera;
     },
