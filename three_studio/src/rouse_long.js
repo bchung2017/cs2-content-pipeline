@@ -984,7 +984,7 @@ export async function buildShot(aspect) {
     [word('According to the Rouse'), word('The estate came to') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.15,
       [['the law at the time', CREAM, 46], ['gifts to charity in the last', CREAM, 52, 900], ['month of life: void', RED, 64, 900], ['his father: claim signed away', GOLD, 52, 900]], a,
       T > word('His father signed') ? 4 : 3)],
-    [word('The estate came to'), word('It is still there') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['$186,000', GOLD, 120, 900], ['the estate', CREAM, 48]], a)],
+    [word('The estate came to'), word('The estate came to', 'Warren') - 0.5, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['$186,000', GOLD, 120, 900], ['the estate', CREAM, 48]], a)],
   ];
 
   const film = {
