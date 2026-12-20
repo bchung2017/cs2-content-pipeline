@@ -72,6 +72,8 @@ Rules set by the operator:
   motion in 3D (the white figures in `src/long_kit.js` were cut for clipping; costumed characters got `src/drama.js`
   rejected). Where the script would benefit from human motion, use 2D figures; until a 2D style is approved, show
   objects and cuts instead.
+- Derricks are always the derrick model (`derrick()` in `src/rouse_fire.js`), never cone stand-ins; it is heavier, so
+  draw fewer of them rather than substitute.
 - Keep it moving: no view held longer than about 5 s without action or a cut. Populate sets with cheap scenery noise
   (trees, rocks, grass, smoke, birds).
 - No on-screen stand-ins for text (dashes for handwriting read as fake). Show real words or show nothing.

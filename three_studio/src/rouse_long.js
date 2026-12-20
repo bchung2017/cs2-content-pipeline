@@ -4,6 +4,7 @@
 // are for 2D); what they do is told through objects and cuts. No view is held longer than about five seconds: longer shots are split into camera variants.
 // Everything is a pure function of film time.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawCaptions } from './captions.js';
 import { buildShot as well, blobSet, facetedBlob, rng, derrick } from './rouse_fire.js';
 import { buildShot as barrelStacks } from './barrel_stacks.js';
@@ -363,16 +364,20 @@ function valleySet(aspect, cue) {
   const N = 800, TREES = 900;
   const wells = Array.from({ length: N }, spot).map((p, i) => ({ p, scale: 0.8 + rand() * 0.4 }));
   wells.sort((a, b) => b.p.z - a.p.z + (rand() - 0.5) * 500);   // drilled roughly downstream from Drake's well
-  const derrickGeo = new THREE.ConeGeometry(2.2, 13, 4, 1); derrickGeo.translate(0, 6.5, 0);
-  const derricks = new THREE.InstancedMesh(derrickGeo, flat(0xd8b07a), N);
+  // The derrick model, merged into one geometry and instanced. It is ~45 beams, so fewer are drawn than wells counted:
+  // one per well up to 75, then one for roughly every three (shown(n) below).
+  const rigModel = derrick(); rigModel.updateMatrixWorld(true);
+  const derrickGeo = mergeGeometries(rigModel.children.map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld)));
+  const DRAWN = 320, shown = (n) => n <= 75 ? n : 75 + ((n - 75) * (DRAWN - 75)) / (N - 75);
+  const derricks = new THREE.InstancedMesh(derrickGeo, flat(0xd8b07a), DRAWN);
   const boilerGeo = new THREE.BoxGeometry(1.4, 1.4, 1.4); boilerGeo.translate(0, 0.8, 0);
-  const boilers = new THREE.InstancedMesh(boilerGeo, basic(0xff8a2a), N);
+  const boilers = new THREE.InstancedMesh(boilerGeo, basic(0xff8a2a), DRAWN);
   const treeGeo = new THREE.ConeGeometry(2.2, 8, 6, 1); treeGeo.translate(0, 4, 0);
   const trees = new THREE.InstancedMesh(treeGeo, flat(0x2f5a2a), TREES);
   const treeSpots = Array.from({ length: TREES }, () => ({ p: spot(), s: 0.7 + rand() * 0.7, order: rand() }));
   for (const m of [derricks, boilers, trees]) { m.frustumCulled = false; scene.add(m); }
   const dummy = new THREE.Object3D();
-  const flares = Array.from({ length: 6 }, (_, i) => ({ w: 40 + i * 113, off: i * 1.7 }));
+  const flares = Array.from({ length: 6 }, (_, i) => ({ w: 40 + i * 50, off: i * 1.7 }));
   const fireGeo = facetedBlob(rand, 0);
   const updateFlares = blobSet(scene, 6 * 8, fireGeo, (i, t, o) => {
     if (t < cue.fires) return;
@@ -423,10 +428,10 @@ function valleySet(aspect, cue) {
       return lerp(135, 800, smooth((T - cue.n800) / 3));
     },
     update(T, key, u, dur) {
-      const n = key === 'rush' ? this.count(T) : N;
+      const n = shown(key === 'rush' ? this.count(T) : N);
       const late = key !== 'rush';
-      for (let i = 0; i < N; i++) {
-        const w = wells[i], hide = (key === 'street' || key === 'street2') && Math.abs(w.p.z - Z0) < 70;
+      for (let i = 0; i < DRAWN; i++) {
+        const w = wells[i < 75 ? i : 75 + Math.floor(((i - 75) * (N - 75)) / (DRAWN - 75))], hide = (key === 'street' || key === 'street2') && Math.abs(w.p.z - Z0) < 70;
         const k = hide ? 0 : late ? 1 : clamp01(n - i);
         const s = k > 0 ? w.scale * (1 - Math.pow(1 - k, 3)) : 0;
         dummy.position.copy(w.p); dummy.rotation.set(0, Math.PI / 4, 0); dummy.scale.setScalar(Math.max(0.0001, s)); dummy.updateMatrix();
