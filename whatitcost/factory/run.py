@@ -52,7 +52,7 @@ def _brief(store: Store, client, fetch, row: dict) -> str:
     cost2 = cost_usd(usage)
     store.record_run(lead_id, f"script:{outcome}", usage, cost2)
     if text is None:
-        store.save_brief(lead_id, "check_failed", {"title": dossier["title"], "sections": []}, {"problems": [f"no script: {outcome}"]}, "")
+        store.save_brief(lead_id, "check_failed", {"title": dossier["title"], "post": {}, "sections": []}, {"problems": [f"no script: {outcome}"]}, "")
         return f"{lead_id}: script failed ({outcome}), ${cost + cost2:.2f}"
     problems = script.check(text, verified)
     store.save_brief(lead_id, "check_failed" if problems else "pending", text, {"problems": problems}, script.markdown(text, verified))

@@ -24,6 +24,8 @@ belongs to that pipeline; never merge it into main.
   retries: a failure waits for the operator.
 - `script.check` makes no model calls: every line cites verified facts, every number and quotation is found in them.
   A script that fails is stored as `check_failed` for the operator, not rewritten.
+- The script call also writes the post text (title, Short title, description, hashtags, pinned comment), checked the
+  same way. Posting publishes that text as approved; it generates nothing.
 - An approved script is committed to `briefs/<lead>.md`. Production reads that file and nothing else; don't research
   again or add claims while producing. Strip the `{f1}` tags before narration.
 - `verify.py` makes no model calls. A fact counts only if its quote is found on the page it cites.

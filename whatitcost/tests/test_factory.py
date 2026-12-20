@@ -190,7 +190,10 @@ def line(text, *ids):
 
 
 def a_script(body_words=1190, **over):
-    s = {"title": "Harwick", "sections": [
+    s = {"title": "Harwick", "post": {
+        "title": "The mine that killed 179 men", "short_title": "179 men, one morning",
+        "description": "In 1904 an explosion at the Harwick mine killed 179 men.",
+        "hashtags": ["Harwick", "coalmining", "history"], "pinned_comment": "What is a rescuer owed?"}, "sections": [
         {"heading": "Cold open", "on_screen": "A counter climbs to 270.", "lines": [
             line("In 1900, America mined 270 million tons of coal.", "f3"), line("Start with a lamp.")]},
         {"heading": "The mine", "on_screen": "Cross-section of the shaft.", "lines": [
@@ -351,3 +354,14 @@ def test_approving_a_brief_without_a_token_only_records_the_decision(store, monk
     auth = {"Authorization": "Basic " + base64.b64encode(b"me:pw").decode()}
     web.app.test_client().post("/brief/harwick", data={"status": "approved"}, headers=auth)
     assert store.brief("harwick")["status"] == "approved" and store.brief("harwick")["exported_to"] is None
+
+
+def test_script_check_covers_the_post_text():
+    s = a_script()
+    s["post"].update(title="x" * 61, description="It killed 181 men.", hashtags=["#Harwick", "coal mining"])
+    text = " | ".join(script.check(s, facts3()))
+    assert "post title is 61 characters" in text and "post description has numbers not in the facts: ['181']" in text
+    assert "post hashtags must be" in text
+    md = script.markdown(a_script(body_words=5), facts3())
+    assert "- Title: The mine that killed 179 men" in md and "- Hashtags: #Harwick #coalmining #history" in md
+    assert "Pinned comment:\n\nWhat is a rescuer owed?" in md

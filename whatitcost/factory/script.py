@@ -34,12 +34,24 @@ Shape:
 - `on_screen` describes an infographic: machines, cross-sections, counts, charts, maps, objects. Never people or
   faces, and never text standing in for a document unless the words are quoted from a fact.
 - One or two sentences per line, written to be spoken. Plain words, short sentences, no rhetorical questions after the cold open.
-- End on the response that followed and what it does today."""
+- End on the response that followed and what it does today.
+
+Also write `post`, the text published with the video. The same fact rules apply: every number in it must be in the facts.
+- `title`: at most 60 characters, a concrete object or number, no clickbait, no colon-subtitle.
+- `short_title`: at most 40 characters, for the Short.
+- `description`: 2 to 4 sentences on what the video covers. No hashtags, no links, no list of sources (those are appended later).
+- `hashtags`: 3 to 5, each one word without the #, specific to the story before general ones.
+- `pinned_comment`: one question to viewers that the facts raise and do not settle, at most 40 words.
+Never say or hint at how the video was made."""
 
 SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["title", "sections"],
+    "type": "object", "additionalProperties": False, "required": ["title", "post", "sections"],
     "properties": {
         "title": {"type": "string"},
+        "post": {"type": "object", "additionalProperties": False,
+                 "required": ["title", "short_title", "description", "hashtags", "pinned_comment"],
+                 "properties": {"title": {"type": "string"}, "short_title": {"type": "string"}, "description": {"type": "string"},
+                                "hashtags": {"type": "array", "items": {"type": "string"}}, "pinned_comment": {"type": "string"}}},
         "sections": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["heading", "on_screen", "lines"],
             "properties": {
@@ -88,6 +100,19 @@ def check(script: dict, facts: list[dict]) -> list[str]:
         problems.append('the first section is not headed "Cold open"')
     elif sum(len(line["text"].split()) for line in first["lines"]) > COLD_OPEN_MAX_WORDS:
         problems.append(f"the cold open is over {COLD_OPEN_MAX_WORDS} words")
+    post = script["post"]
+    for field, limit in (("title", 60), ("short_title", 40)):
+        if not 0 < len(post[field]) <= limit:
+            problems.append(f"post {field} is {len(post[field])} characters; the limit is {limit}")
+    if len(post["pinned_comment"].split()) > 40:
+        problems.append("post pinned_comment is over 40 words")
+    if not 3 <= len(post["hashtags"]) <= 5 or any(not re.fullmatch(r"\w+", h) for h in post["hashtags"]):
+        problems.append("post hashtags must be 3 to 5 single words without #")
+    all_numbers = _numbers(" ".join(f["claim"] + " " + f["quote"] for f in facts))
+    for field in ("title", "short_title", "description", "pinned_comment"):
+        missing = _numbers(post[field]) - all_numbers
+        if missing:
+            problems.append(f"post {field} has numbers not in the facts: {sorted(missing)}")
     for heading, line in lines:
         text, where = line["text"], f'{heading}: "{line["text"][:60]}"'
         unknown = [i for i in line["fact_ids"] if i not in by_id]
@@ -116,6 +141,10 @@ def markdown(script: dict, facts: list[dict]) -> str:
     out = [f"# {script['title']}", "",
            f"Narration only, {words} words. Bracketed lines are what is on screen. `{{f1,f2}}` after a line names the facts",
            "it rests on; strip the tags before narration. The cold open is also the Short.", ""]
+    post = script["post"]
+    out += ["## Post", "", f"- Title: {post['title']}", f"- Short title: {post['short_title']}",
+            f"- Hashtags: {' '.join('#' + h for h in post['hashtags'])}", "", "Description:", "", post["description"], "",
+            "Pinned comment:", "", post["pinned_comment"], ""]
     single, used = [], []
     for s in script["sections"]:
         out += [f"## {s['heading']}", "", f"[{s['on_screen']}]", ""]
