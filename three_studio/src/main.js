@@ -5,8 +5,9 @@ import { buildShot as rouseFire } from './rouse_fire.js';
 import { buildShot as barrelStacks } from './barrel_stacks.js';
 import { buildShot as film } from './film.js';
 import { buildShot as drama } from './drama.js';
+import { buildShot as rouseLong } from './rouse_long.js';
 
-const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama };
+const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama, rouse_long: rouseLong };
 const params = new URLSearchParams(location.search);
 
 const W = 1080, H = 1920;
