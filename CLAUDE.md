@@ -74,6 +74,8 @@ Rules set by the operator:
   objects and cuts instead.
 - Derricks are always the derrick model (`derrick()` in `src/rouse_fire.js`), never cone stand-ins; it is heavier, so
   draw fewer of them rather than substitute.
+- 3D camera: sweeping low wide-angle moves, like a drone flying in and out; keep it exciting and dynamic
+  (`DRONE` in `src/rouse_long.js`). Interiors and text close-ups move less so they stay readable.
 - Keep it moving: no view held longer than about 5 s without action or a cut. Populate sets with cheap scenery noise
   (trees, rocks, grass, smoke, birds).
 - No on-screen stand-ins for text (dashes for handwriting read as fake). Show real words or show nothing.
