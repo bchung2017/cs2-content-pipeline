@@ -10,7 +10,7 @@ cost in lives, and what was learned. Single operator/builder.
 | Path | What | State |
 |---|---|---|
 | `three_studio/` | Low-poly three.js films, rendered headlessly, narrated through ElevenLabs | In use |
-| `whatitcost/` | Research stage: one lead -> sourced dossier -> deterministic checks -> review page. Deployed from `render.yaml` | New, not yet run against the API |
+| `whatitcost/` | Research stage: lead -> sourced dossier -> approval -> full script from verified facts -> approval -> `briefs/<lead>.md`. Deployed from `render.yaml` | New, not yet run against the API |
 | `old/` | The CS2 demo pipeline (`cs2pipe`), Blender experiments, research notes, logo candidates | Archived. Don't extend it or read it for conventions |
 
 `old/CLAUDE.md` holds the CS2 pipeline's rules, for anyone reviving it. The `demo-fixture` branch (Git LFS demos)
@@ -18,10 +18,16 @@ belongs to that pipeline; never merge it into main.
 
 ## whatitcost (research stage)
 
-- One Messages API turn per lead (`claude-opus-5-5`, server-side web search and fetch, server-side refusal
-  fallback); the model ends by calling `submit_dossier`. No agent loops, no retries: a failed lead waits for the operator.
+- Three Messages API calls per video, each a single turn (`claude-opus-5-5`, server-side refusal fallback): scout
+  (web search and fetch, ends in `submit_dossier`), expand (same tools, ends in `submit_facts`; runs only after the
+  operator approves the idea) and script (no tools; sees only verified facts; JSON output). No agent loops, no
+  retries: a failure waits for the operator.
+- `script.check` makes no model calls: every line cites verified facts, every number and quotation is found in them.
+  A script that fails is stored as `check_failed` for the operator, not rewritten.
+- An approved script is committed to `briefs/<lead>.md`. Production reads that file and nothing else; don't research
+  again or add claims while producing. Strip the `{f1}` tags before narration.
 - `verify.py` makes no model calls. A fact counts only if its quote is found on the page it cites.
-- Spend is bounded by `MAX_SEARCHES`, `MAX_FETCHES`, `MAX_OUTPUT_TOKENS` and `MONTHLY_CAP_USD`; every run is logged with its cost.
+- Spend is bounded by `MAX_SEARCHES`, `MAX_FETCHES`, `EXPAND_MAX_SEARCHES`, `EXPAND_MAX_FETCHES`, `MAX_OUTPUT_TOKENS` and `MONTHLY_CAP_USD`; every run is logged with its cost.
 - State is one ledger: SQLite by default, Postgres when `DATABASE_URL` is set, tables inside `DB_SCHEMA`.
 - Tests use a fake client; never call the API or the network in tests. `pytest -q` at the repo root runs them.
 

@@ -3,7 +3,9 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from factory import research, run, verify, web
+import json
+
+from factory import research, run, script, verify, web
 from factory.store import Store
 
 PAGE_A = "<p>The explosion killed 179 men   at the Harwick mine on January 25, 1904, near Cheswick.</p>"
@@ -69,7 +71,7 @@ def store(tmp_path, monkeypatch):
 def test_research_returns_the_submitted_dossier_and_usage():
     client = FakeClient(submit(dossier()))
     d, usage, outcome = research.research(client, {"title": "Harwick", "hint": "1904"})
-    assert outcome == "dossier" and d["deaths"]["count"] == 179
+    assert outcome == "ok" and d["deaths"]["count"] == 179
     assert usage["input_tokens"] == 1000 and usage["web_searches"] == 2
     call = client.calls[0]
     assert call["model"] == "claude-opus-5-5" and call["fallbacks"] == "default"
@@ -81,7 +83,7 @@ def test_research_resumes_a_paused_turn_without_adding_a_user_message():
     paused = message("pause_turn", [NS(type="server_tool_use")])
     client = FakeClient(paused, submit(dossier()))
     d, usage, outcome = research.research(client, {"title": "Harwick", "hint": ""})
-    assert outcome == "dossier" and usage["input_tokens"] == 2000
+    assert outcome == "ok" and usage["input_tokens"] == 2000
     assert [m["role"] for m in client.calls[1]["messages"]] == ["user", "assistant"]
 
 
@@ -140,13 +142,13 @@ def test_run_once_marks_gate_failures_and_failed_research(store):
     assert "gate_failed" in run.run_once(store, FakeClient(submit(bad)), fetch)
     store.q("UPDATE leads SET status = 'researched'")
     store.add_lead("Second", "")
-    assert "failed (end_turn)" in run.run_once(store, FakeClient(message("end_turn", [])), fetch)
+    assert "scout failed (end_turn)" in run.run_once(store, FakeClient(message("end_turn", [])), fetch)
     assert store.next_lead() is None
 
 
 def test_run_once_stops_at_the_monthly_cap_before_calling_the_api(store, monkeypatch):
     store.add_lead("Harwick", "")
-    store.record_run("earlier", "dossier", {}, 20.0)
+    store.record_run("earlier", "scout:ok", {}, 20.0)
     client = FakeClient()
     assert run.run_once(store, client, fetch).startswith("skipped: $20.00 spent")
     assert client.calls == []
@@ -171,3 +173,181 @@ def test_seed_loads_leads_txt_once(store):
     run.seed(store)
     leads = store.q("SELECT title, hint FROM leads")
     assert len(leads) == 5 and store.next_lead()["hint"].startswith("1904")
+
+
+PAGE_C = "<p>By 1900 the United States mined 270 million tons of coal a year, and the Harwick mine employed about 200 men.</p>"
+F3 = {"id": "f3", "claim": "US coal output in 1900 was 270 million tons", "url": "https://c.example/coal", "source_title": "C", "primary": False,
+      "quote": "By 1900 the United States mined 270 million tons of coal a year, and the Harwick mine employed about 200 men."}
+F4 = {**F3, "id": "f4", "quote": "This sentence about coal is not on the page it cites at all."}
+
+
+def fetch2(url):
+    return verify.norm(verify._TAGS.sub(" ", PAGE_C)) if url == F3["url"] else fetch(url)
+
+
+def line(text, *ids):
+    return {"text": text, "fact_ids": list(ids)}
+
+
+def a_script(body_words=1190, **over):
+    s = {"title": "Harwick", "sections": [
+        {"heading": "Cold open", "on_screen": "A counter climbs to 270.", "lines": [
+            line("In 1900, America mined 270 million tons of coal.", "f3"), line("Start with a lamp.")]},
+        {"heading": "The mine", "on_screen": "Cross-section of the shaft.", "lines": [
+            line("The explosion killed 179 men.", "f1"), line(" ".join(["word"] * body_words), "f1")]},
+    ]}
+    s.update(over)
+    return s
+
+
+def script_reply(s):
+    return message("end_turn", [NS(type="text", text=json.dumps(s))], o=2000)
+
+
+def facts3():
+    return dossier()["facts"] + [F3]
+
+
+def test_expand_returns_the_new_facts_with_its_own_tool_and_budget():
+    client = FakeClient(message("tool_use", [NS(type="tool_use", name="submit_facts", input={"facts": [F3]})]))
+    facts, _, outcome = research.expand(client, dossier())
+    assert outcome == "ok" and facts == [F3]
+    tools = client.calls[0]["tools"]
+    assert [t["name"] for t in tools] == ["web_search", "web_fetch", "submit_facts"] and tools[0]["max_uses"] == 12
+    assert "related_leads" not in client.calls[0]["messages"][0]["content"]
+
+
+def test_script_write_sends_only_the_given_facts_and_parses_the_json():
+    client = FakeClient(script_reply(a_script()))
+    s, usage, outcome = script.write(client, dossier(), facts3())
+    assert outcome == "ok" and s["sections"][0]["heading"] == "Cold open" and usage["output_tokens"] == 2000
+    call = client.calls[0]
+    assert "tools" not in call and call["output_config"]["format"]["type"] == "json_schema"
+    assert "https://" not in call["messages"][0]["content"]
+    s, _, outcome = script.write(FakeClient(message("max_tokens", [])), dossier(), facts3())
+    assert s is None and outcome == "max_tokens"
+
+
+def test_script_check_passes_a_script_that_follows_every_rule():
+    assert script.check(a_script(), facts3()) == []
+
+
+@pytest.mark.parametrize("text, ids, expected", [
+    ("The explosion killed 180 men.", ["f1"], "numbers not in its facts: ['180']"),
+    ("The explosion killed 179 men.", ["f9"], "cites unverified facts ['f9']"),
+    ("Nobody had thought to ask what a rescuer was owed.", [], "cites no fact"),
+    ("About two hundred men worked there.", ["f3"], "writes a number in words"),
+    ('The foreman said "we never saw it coming" that night.', ["f1"], "quotes words not found"),
+])
+def test_script_check_names_each_broken_line(text, ids, expected):
+    s = a_script()
+    s["sections"][1]["lines"].append(line(text, *ids))
+    (problem,) = script.check(s, facts3())
+    assert expected in problem
+
+
+def test_script_check_allows_an_exact_quote_and_checks_length_and_cold_open():
+    s = a_script()
+    s["sections"][1]["lines"].append(line('The report says it "killed 179 men at the Harwick mine."', "f1"))
+    assert script.check(s, facts3()) == []
+    short = " | ".join(script.check(a_script(body_words=100), facts3()))
+    assert "narration is 118 words" in short
+    s = a_script()
+    s["sections"][0]["heading"] = "Intro"
+    assert 'not headed "Cold open"' in script.check(s, facts3())[0]
+    s = a_script(body_words=1130)
+    s["sections"][0]["lines"].append(line(" ".join(["word"] * 60), "f3"))
+    assert "cold open is over 60 words" in script.check(s, facts3())[0]
+
+
+def test_markdown_brief_has_tags_sources_and_single_source_lines():
+    md = script.markdown(a_script(body_words=5), facts3())
+    assert "## Cold open\n\n[A counter climbs to 270.]" in md
+    assert "In 1900, America mined 270 million tons of coal. {f3}" in md and "Start with a lamp.\n" in md
+    sources = md.split("## Sources")[1]
+    assert "**f3**" in sources and "**f1**" in sources and "**f2**" not in sources and "(primary)" in sources
+    assert "- The explosion killed 179 men." in md.split("## Lines resting on one source")[1]
+
+
+def approve(store, client=None):
+    store.add_lead("Harwick", "")
+    run.run_once(store, client or FakeClient(submit(dossier())), fetch)
+    store.review("harwick", "approved")
+
+
+def test_run_once_scripts_an_approved_dossier_from_verified_facts_only(store):
+    approve(store)
+    store.add_lead("Another lead", "")
+    more = message("tool_use", [NS(type="tool_use", name="submit_facts", input={"facts": [F3, F4, dossier()["facts"][0]]})])
+    client = FakeClient(more, script_reply(a_script()))
+    out = run.run_once(store, client, fetch2)
+    assert "brief pending review from 3 verified facts" in out
+    sent = client.calls[1]["messages"][0]["content"]
+    assert '"f3"' in sent and '"f4"' not in sent
+    (d,) = store.dossiers()
+    assert json.loads(d["checks_json"])["facts"]["f4"] == "quote not found on page" and len(json.loads(d["dossier_json"])["facts"]) == 4
+    (b,) = store.briefs()
+    assert b["status"] == "pending" and "## Sources" in b["markdown"]
+    assert [r["outcome"] for r in store.q("SELECT outcome FROM runs ORDER BY at")] == ["scout:ok", "expand:ok", "script:ok"]
+    assert store.next_approved_without_brief() is None and store.next_lead()["title"] == "Monongah mine disaster"
+
+
+def test_run_once_keeps_a_script_that_fails_its_checks_or_was_never_written(store):
+    approve(store)
+    more = message("tool_use", [NS(type="tool_use", name="submit_facts", input={"facts": [F3]})])
+    bad = a_script()
+    bad["sections"][1]["lines"][0]["text"] = "The explosion killed 181 men."
+    assert "brief check_failed" in run.run_once(store, FakeClient(more, script_reply(bad)), fetch2)
+    (b,) = store.briefs()
+    assert b["status"] == "check_failed" and "181" in b["checks_json"]
+    assert "script failed (refusal)" in run.run_once(*second(store), fetch2)
+    assert json.loads(store.brief("monongah-mine-disaster")["checks_json"])["problems"] == ["no script: refusal"]
+
+
+def second(store):
+    d = dossier(title="Monongah")
+    store.set_lead("harwick", "researched")
+    run.run_once(store, FakeClient(submit(d)), fetch)
+    store.review("monongah-mine-disaster", "approved")
+    return store, FakeClient(message("end_turn", []), message("refusal", []))
+
+
+class FakeGitHub:
+    def __init__(self): self.puts = []
+    def get(self, url, **kw): return NS(status_code=404)
+    def put(self, url, **kw):
+        self.puts.append((url, kw))
+        return NS(raise_for_status=lambda: None)
+
+
+def test_approving_a_brief_exports_it_to_the_repo_when_a_token_is_set(store, monkeypatch):
+    approve(store)
+    more = message("tool_use", [NS(type="tool_use", name="submit_facts", input={"facts": [F3]})])
+    run.run_once(store, FakeClient(more, script_reply(a_script())), fetch2)
+    gh = FakeGitHub()
+    monkeypatch.setattr(web, "_store", store)
+    monkeypatch.setattr(web, "requests", gh)
+    monkeypatch.setenv("REVIEW_PASSWORD", "pw")
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPO", "me/repo")
+    auth = {"Authorization": "Basic " + base64.b64encode(b"me:pw").decode()}
+    c = web.app.test_client()
+    page = c.get("/", headers=auth)
+    assert b"Scripts" in page.data and b"Start with a lamp." in page.data
+    assert c.post("/brief/harwick", data={"status": "approved"}, headers=auth).status_code == 302
+    (url, kw), = gh.puts
+    assert url.endswith("/repos/me/repo/contents/briefs/harwick.md") and kw["json"]["branch"] == "main"
+    assert base64.b64decode(kw["json"]["content"]).decode() == store.brief("harwick")["markdown"]
+    assert store.brief("harwick")["status"] == "approved" and store.brief("harwick")["exported_to"] == "briefs/harwick.md"
+
+
+def test_approving_a_brief_without_a_token_only_records_the_decision(store, monkeypatch):
+    approve(store)
+    more = message("tool_use", [NS(type="tool_use", name="submit_facts", input={"facts": [F3]})])
+    run.run_once(store, FakeClient(more, script_reply(a_script())), fetch2)
+    monkeypatch.setattr(web, "_store", store)
+    monkeypatch.setenv("REVIEW_PASSWORD", "pw")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    auth = {"Authorization": "Basic " + base64.b64encode(b"me:pw").decode()}
+    web.app.test_client().post("/brief/harwick", data={"status": "approved"}, headers=auth)
+    assert store.brief("harwick")["status"] == "approved" and store.brief("harwick")["exported_to"] is None

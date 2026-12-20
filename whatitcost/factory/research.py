@@ -4,6 +4,7 @@ The model ends the turn by calling submit_dossier; nothing else it writes is kep
 """
 from __future__ import annotations
 
+import json
 import os
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -69,12 +70,33 @@ DOSSIER_TOOL = {
 }
 
 
-def tools() -> list[dict]:
+EXPAND_SYSTEM = """You are collecting the facts for a 9-minute narrated history video for "What It Cost". The story
+has already passed an editor; you are given its summary and the facts found so far.
+
+Collect 30 to 50 further facts so a writer can tell the whole story from your list alone, without looking anything
+up: what life or the industry was like before, with figures; the event in order, with times, places and counts; the
+people and what they did; the aftermath; the response that followed and what it is today, with figures.
+Favour concrete numbers, dates, prices, objects and words that a source quotes someone saying.
+
+The same rules apply to every fact: fetch the page first, then copy a quote of 8 to 40 words exactly as it appears
+there. The quote is checked by string comparison. Prefer HTML pages; a quote from a PDF or scanned image cannot be
+checked. Number new facts on from the last id you were given. When done, call submit_facts once."""
+
+_FACT = DOSSIER_TOOL["input_schema"]["properties"]["facts"]
+FACTS_TOOL = {
+    "name": "submit_facts",
+    "description": "Submit the additional facts. Call exactly once, as the last action.",
+    "strict": True,
+    "input_schema": {"type": "object", "additionalProperties": False, "required": ["facts"], "properties": {"facts": _FACT}},
+}
+
+
+def tools(submit: dict, searches: int, fetches: int) -> list[dict]:
     return [
-        {"type": "web_search_20260318", "name": "web_search", "max_uses": int(os.environ.get("MAX_SEARCHES", "8"))},
-        {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": int(os.environ.get("MAX_FETCHES", "10")),
+        {"type": "web_search_20260318", "name": "web_search", "max_uses": searches},
+        {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": fetches,
          "max_content_tokens": int(os.environ.get("MAX_FETCH_TOKENS", "12000"))},
-        DOSSIER_TOOL,
+        submit,
     ]
 
 
@@ -91,9 +113,8 @@ def cost_usd(usage: dict) -> float:
                  + usage.get("web_searches", 0) * PRICE_SEARCH, 4)
 
 
-def research(client, lead: dict) -> tuple[dict | None, dict, str]:
-    """Returns (dossier or None, usage totals, outcome)."""
-    user = f"Lead: {lead['title']}" + (f"\nHint: {lead['hint']}" if lead.get("hint") else "")
+def _turn(client, system: str, user: str, toolset: list[dict]) -> tuple[dict | None, dict, str]:
+    """One web-research turn. Returns (the submit tool's input or None, usage totals, outcome)."""
     messages = [{"role": "user", "content": user}]
     usage: dict = {}
     container = None
@@ -103,7 +124,7 @@ def research(client, lead: dict) -> tuple[dict | None, dict, str]:
             model=MODEL, max_tokens=int(os.environ.get("MAX_OUTPUT_TOKENS", "16000")),
             betas=[FALLBACK_BETA], fallbacks="default",
             output_config={"effort": os.environ.get("RESEARCH_EFFORT", "medium")},
-            system=SYSTEM, tools=tools(), messages=messages, **kwargs,
+            system=system, tools=toolset, messages=messages, **kwargs,
         ) as stream:
             response = stream.get_final_message()
         _add(usage, response.usage)
@@ -114,5 +135,20 @@ def research(client, lead: dict) -> tuple[dict | None, dict, str]:
         messages.append({"role": "assistant", "content": response.content})
     if response.stop_reason != "tool_use":
         return None, usage, response.stop_reason or "no_stop_reason"
-    call = next((b for b in response.content if b.type == "tool_use" and b.name == "submit_dossier"), None)
-    return (call.input, usage, "dossier") if call else (None, usage, "no_dossier")
+    call = next((b for b in response.content if b.type == "tool_use" and b.name == toolset[-1]["name"]), None)
+    return (call.input, usage, "ok") if call else (None, usage, "no_submit")
+
+
+def research(client, lead: dict) -> tuple[dict | None, dict, str]:
+    """Scout one lead: enough facts to pass or fail the admission rules."""
+    user = f"Lead: {lead['title']}" + (f"\nHint: {lead['hint']}" if lead.get("hint") else "")
+    toolset = tools(DOSSIER_TOOL, int(os.environ.get("MAX_SEARCHES", "8")), int(os.environ.get("MAX_FETCHES", "10")))
+    return _turn(client, SYSTEM, user, toolset)
+
+
+def expand(client, dossier: dict) -> tuple[list[dict] | None, dict, str]:
+    """Collect the facts for the full script of an approved dossier."""
+    user = json.dumps({k: dossier[k] for k in ("title", "event_year", "technology", "summary", "people", "response", "facts")}, indent=1)
+    toolset = tools(FACTS_TOOL, int(os.environ.get("EXPAND_MAX_SEARCHES", "12")), int(os.environ.get("EXPAND_MAX_FETCHES", "20")))
+    out, usage, outcome = _turn(client, EXPAND_SYSTEM, user, toolset)
+    return (out["facts"] if out else None), usage, outcome

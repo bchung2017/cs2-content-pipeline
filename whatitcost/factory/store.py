@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS dossiers (
     dossier_json TEXT NOT NULL, checks_json TEXT NOT NULL,
     created_at TEXT NOT NULL, reviewed_at TEXT
 );
+CREATE TABLE IF NOT EXISTS briefs (
+    lead_id TEXT PRIMARY KEY REFERENCES leads(lead_id),
+    status TEXT NOT NULL,                    -- pending | check_failed | approved | killed
+    script_json TEXT NOT NULL, checks_json TEXT NOT NULL, markdown TEXT NOT NULL,
+    exported_to TEXT,
+    created_at TEXT NOT NULL, reviewed_at TEXT
+);
 CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY,
     lead_id TEXT NOT NULL, at TEXT NOT NULL,
@@ -79,6 +86,26 @@ class Store:
 
     def review(self, lead_id: str, status: str) -> None:
         self.q("UPDATE dossiers SET status = ?, reviewed_at = ? WHERE lead_id = ?", (status, now(), lead_id))
+
+    def next_approved_without_brief(self) -> dict | None:
+        rows = self.q("SELECT d.* FROM dossiers d LEFT JOIN briefs b USING (lead_id) "
+                      "WHERE d.status = 'approved' AND b.lead_id IS NULL ORDER BY d.reviewed_at LIMIT 1")
+        return rows[0] if rows else None
+
+    def save_brief(self, lead_id: str, status: str, script: dict, checks: dict, markdown: str) -> None:
+        self.q("DELETE FROM briefs WHERE lead_id = ?", (lead_id,))
+        self.q("INSERT INTO briefs (lead_id, status, script_json, checks_json, markdown, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+               (lead_id, status, json.dumps(script), json.dumps(checks), markdown, now()))
+
+    def review_brief(self, lead_id: str, status: str, exported_to: str | None = None) -> None:
+        self.q("UPDATE briefs SET status = ?, reviewed_at = ?, exported_to = ? WHERE lead_id = ?", (status, now(), exported_to, lead_id))
+
+    def briefs(self) -> list[dict]:
+        return self.q("SELECT b.*, l.title FROM briefs b JOIN leads l USING (lead_id) ORDER BY b.created_at DESC")
+
+    def brief(self, lead_id: str) -> dict | None:
+        rows = self.q("SELECT * FROM briefs WHERE lead_id = ?", (lead_id,))
+        return rows[0] if rows else None
 
     def dossiers(self) -> list[dict]:
         return self.q("SELECT d.*, l.title FROM dossiers d JOIN leads l USING (lead_id) ORDER BY d.created_at DESC")

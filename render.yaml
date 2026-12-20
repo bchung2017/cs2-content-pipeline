@@ -15,6 +15,10 @@ envVarGroups:
         value: "8"
       - key: MAX_FETCHES
         value: "10"
+      - key: EXPAND_MAX_SEARCHES
+        value: "12"
+      - key: EXPAND_MAX_FETCHES
+        value: "20"
 
 services:
   - type: cron
@@ -22,7 +26,7 @@ services:
     runtime: docker
     rootDir: whatitcost
     dockerfilePath: ./Dockerfile
-    schedule: "17 15 * * 1"        # Mondays 15:17 UTC, one lead per run
+    schedule: "17 15 * * 1,4"      # Mon and Thu 15:17 UTC; each run scripts one approved idea, else scouts one lead
     dockerCommand: python -m factory.run
     envVars:
       - fromGroup: whatitcost
@@ -37,3 +41,7 @@ services:
       - fromGroup: whatitcost
       - key: REVIEW_PASSWORD
         generateValue: true
+      - key: GITHUB_REPO             # approving a script commits briefs/<lead>.md here; leave both unset to skip
+        value: bchung2017/cs2-content-pipeline
+      - key: GITHUB_TOKEN            # fine-grained token, Contents read/write on that one repo
+        sync: false
