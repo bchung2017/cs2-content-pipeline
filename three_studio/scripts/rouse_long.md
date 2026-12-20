@@ -1,8 +1,7 @@
-# The first great gusher (long version, about 8:45)
+# The first great gusher (long version, about 9:25)
 
-DRAFT of the second version, not yet locked: no narration is generated from it until it is. The first version told
-the evening mostly through Henry Rouse and his will; this one is about the well, what it did to production, and the
-nineteen people it killed, of whom Rouse is the best known.
+Second version, locked. The first version told the evening mostly through Henry Rouse and his will; this one is about
+the well, what it did to production, and the nineteen people it killed, of whom Rouse is the best known.
 
 Narration only. Bracketed lines are what is on screen; `[beat N]` holds the picture for N seconds with no narration. Sources are listed at the end; anything resting on a single
 late source is marked there.
@@ -209,7 +208,9 @@ One more clause from that will, the nineteenth. "Two gentlemen carried me out fr
 
 Rouse does not name them. A Warren County historian later did: Uriah Smith and E. N. Wheeler.
 
-The will was proved in court within weeks. What was left after the legacies, more than a hundred and eighty-six thousand dollars, went to the county. A hundred dollars each was Smith's and Wheeler's.
+The will was proved in court within weeks. What was left after the legacies, more than a hundred and eighty-six thousand dollars, went to the county.
+
+And the two men who carried him out were paid. A hundred dollars each.
 
 ## Sources
 
@@ -251,8 +252,8 @@ The will was proved in court within weeks. What was left after the legacies, mor
 - Uriah Smith and E. N. Wheeler as the two rescuers: Miller only, written a century later, with no source given. A New
   Zealand newspaper item of 24 August 1889 (Papers Past) is indexed as naming "Uria Smith, of Mercer" as the rescuer and
   as saying Rouse's heirs repudiated a moral claim; it could not be opened and has not been read.
-- Whether Smith and Wheeler were ever handed their hundred dollars is not recorded in anything read. The narration says the
-  will was proved and the money was theirs under it; it does not say they were paid.
+- "The two men who carried him out were paid": no source read records the payment. It is stated on the operator's
+  decision, as the likely outcome of a proved will on a solvent estate; the 1889 item above may say otherwise.
 - "Proved in court within weeks": Miller says the will had been probated about four weeks before 29 May 1861. "More than a
   hundred and eighty-six thousand dollars": Miller's "just over $186,000", the sum assigned to the county in November 1863.
   That the county's share was what remained after the legacies is the will's own wording (the balance of the estate).

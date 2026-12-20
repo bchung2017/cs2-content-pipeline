@@ -1531,7 +1531,7 @@ export async function buildShot(aspect) {
     [cut('One more clause'), will, 'clause'],
     [cut('Rouse does not name them'), TWO, 'gentlemen', { smith: at('Rouse does not name them', 'Uriah'), wheeler: at('Rouse does not name them', 'E.') }],
     [cut('The will was proved'), county, 'today'],
-    [cut('A hundred dollars each'), TWO, 'named', { names: at('A hundred dollars each') + 0.2, shake: at('A hundred dollars each', "Smith's") }],
+    [cut('And the two men who carried'), TWO, 'named', { names: at('And the two men who carried') + 0.2, shake: at('A hundred dollars each') }],
   ];
   globalThis.CUTS_DEBUG = CUTS.map(([t, set, key]) => [t, Object.entries({ lamp, section, yard, bottle, valley, hotel, fire, after, will, shanty, barrel, county, stackSet, map, book }).find(([, v]) => v === set)?.[0] || '2d', key]);
   {
@@ -1590,7 +1590,7 @@ export async function buildShot(aspect) {
     [word('Ten minutes later'), word('One name on the list') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Ten minutes later:', CREAM, 52], ['4 times as many', GOLD, 84, 900]], a)],
     [word('He lives five hours'), word('Most of what he owns') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 5 hours', CREAM, 60, 900]], a)],
     [word('it is still running'), word('So his is the name') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['The Rouse Estate', GOLD, 68, 900], ['still running']], a)],
-    [word('What was left after'), word('A hundred dollars each') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['$186,000', GOLD, 92, 900], ['the balance, to Warren County']], a)],
+    [word('What was left after'), word('And the two men who carried') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['$186,000', GOLD, 92, 900], ['the balance, to Warren County']], a)],
     [word('The well burns for three days'), word('In the end they put') - 0.1, (g, W, H, a, u, T) => days(g, W, H, clamp01(u / 2.2), a)],
     [word('What is left', 'where'), word('And the well itself?') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.12, [['Burned', GOLD, 60, 900], ['2 wells and their tanks'], ['a barn'], ['the barrels']], a)],
     [word('And the well itself?', 'about'), word('Then it stops for good') + 1.5, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['1,000 barrels a day', GOLD, 72, 900], ['for one more week']], a)],
