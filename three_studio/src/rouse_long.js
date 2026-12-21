@@ -209,9 +209,6 @@ function lampSet(aspect, gltf) {
     tag(scene, [['Rock oil'], ['50¢', GOLD, 1.2, 900]], 0.06),
   ];
   tags.forEach((t, i) => t.position.set(X[i], 2.3, Z[i]));
-  // Someone reading by it, across the table (the table top hides the chair). Posed once; never moves.
-  const reader = statues(gltf, scene, [{ at: [0, -4.0], y: -5.85, clip: 'Sitting_Idle_Loop', t: 0.4, scale: 7.5, hat: 0 }]);
-  reader.list[0].a.attach('hand_r', new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.16), flat(0x7a2a1e)), 0.02, -0.05, 0.1);
   // A shelf and a night window behind.
   box(scene, flat(0x4a3020), 8, 0.25, 1.2, -7, 7.5, -5.3);
   const rand = rng(1850);
@@ -227,15 +224,15 @@ function lampSet(aspect, gltf) {
       const f = 1 + 0.06 * Math.sin(T * 23) + 0.04 * Math.sin(T * 41 + 2);
       light.intensity = 10 * f; halo.scale.setScalar(3.2 * f); flame.scale.set(1, 1.8 * f, 1);
       vessels[3].visible = T >= o.rock - 0.4;
+      vessels[2].visible = key !== 'night';   // it stands between that camera and the lamp
       vessels[3].scale.setScalar(smooth((T - o.rock + 0.4) / 0.5) || 0.001);
       const show = [o.whale, o.camphene, o.coal, o.rockPrice];
       tags.forEach((t, i) => { t.visible = T >= show[i]; t.material.opacity = smooth((T - show[i]) / 0.3); });
       tags[3].set(T >= o.rockPrice ? [['Rock oil'], ['50¢', GOLD, 1.2, 900]] : [['Rock oil']]);
       tags[3].visible = T >= o.rock;
-      reader(T, key !== 'close');
       const push = smooth(u / dur);
       if (key === 'close') orbit(camera, V(0, 1.6, 0), lerp(8.5, 7, push), 0.25, 0.2, 0.3);
-      else if (key === 'reader') orbit(camera, V(0, 2.6, -2.2), lerp(11, 10, push), -0.3, 0.12, 0.3);
+      else if (key === 'night') orbit(camera, V(1.5, 3.2, -1.5), lerp(17.5, 16.5, push), -0.78, 0.06, 0.3);   // the lamp against the dark window
       else orbit(camera, V(0, 1.2, 0), lerp(18.5, 17, push), 0.05 * Math.sin(u * 0.2), 0.55, 0.12);
       fit(tags, camera);
     },
@@ -1454,7 +1451,7 @@ export async function buildShot(aspect) {
   const buried = line('In the end they put').end;
   const CUTS = [
     [0, lamp, 'close', lampCue],
-    [cut('In the 1850s'), lamp, 'reader', lampCue],
+    [cut('In the 1850s'), lamp, 'night', lampCue],
     [cut('In the 1850s', 'Whale'), lamp, 'fuels', lampCue],
     [cut('In the 1850s', 'So'), TWO, 'shop'],
     [cut('Then someone works out'), lamp, 'fuels', lampCue],

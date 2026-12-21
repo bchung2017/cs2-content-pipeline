@@ -68,9 +68,10 @@ Rules set by the operator:
 
 - Merge to main after every commit (deploy skill, `DEPLOY_VERIFY=".venv/bin/python -m pytest -q"`, never pipe its output).
 - Infographic style: machines, cross-sections, counts, charts, maps, objects. 3D renders objects, graphs, displays,
-  machines, geography, environment and goods. People in 3D are static only: white figures posed once and never moved
-  (`statues()` in `src/long_kit.js`); no organic motion in 3D (animated figures were cut for clipping; costumed
-  characters got `src/drama.js` rejected). Human motion goes in 2D interactions (`src/rouse_2d.js`, figures from
+  machines, geography, environment and goods. No humanoid models in 3D for now, moving or still, and no organic motion
+  in 3D (animated figures were cut for clipping; costumed characters got `src/drama.js` rejected; the posed white figure
+  at the lamp read as a mannequin and was cut). `statues()` in `src/long_kit.js` still stands in other sets of
+  `rouse_long.js`: add none. People and human motion go in 2D interactions (`src/rouse_2d.js`, figures from
   `src/stick2d.js`): full-frame clips of characters talking and acting out the narration.
 - One 3D environment at most 15 s at a stretch; then cut to another environment that fits the topic, or else to a 2D
   interaction showing what happened there. Mix them: never two 2D interactions in a row (`rouse_long.js` checks both).
