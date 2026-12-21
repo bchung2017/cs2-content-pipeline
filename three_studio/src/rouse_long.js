@@ -1404,11 +1404,7 @@ export async function buildShot(aspect) {
   const barrel = barrelSet(aspect, gltf);
   barrel.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.92, dy: 0.2, dp: 0.03 }, { k: 1.1, dy: -0.2, dp: 0.06 }, { k: 0.96, dy: -0.1, dp: 0 }];
   const county = countySet(aspect, gltf);
-  const names = ['W. S. Skinner', 'James Walker', 'George Hayes', 'Philander Stevens', 'Albert Gardner', 'Judson Mason', 'G. W. Bentley', 'James Perry', 'Joseph Floyd', 'only as Easton', 'Augustus Cummings'];
-  const rollCue = { count: -99, names: [...names.map((n) => (n === 'Augustus Cummings' ? at('And Augustus Cummings', 'Augustus') : at('W. S. Skinner', n.split(' ')[0] === 'only' ? 'Easton' : n.split(' ')[0]))), at('A history of the oil region', 'twelve')],
-    seven: at('The other seven') };
-  rollCue.names[1] = at('W. S. Skinner', 'James'); rollCue.names[7] = at('G. W. Bentley', 'James'); rollCue.names[6] = at('Judson Mason', 'G.');
-  const map = mapSet(aspect, { skinner: rollCue.names[0], walker: rollCue.names[1], hayes: rollCue.names[2], gardner: rollCue.names[4], bentley: rollCue.names[6], perry: rollCue.names[7] });
+  const map = mapSet(aspect, { skinner: -99, walker: -99, hayes: -99, gardner: -99, bentley: -99, perry: -99 });   // not in the cut now: the dead are counted, not listed
   map.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.85, dy: 0.2, dp: -0.05 }, { k: 0.9, dy: -0.2, dp: -0.05 }, { k: 0.8, dy: 0, dp: 0 }];
   const book = bookSet(aspect);
   book.presets = [{ k: 1, dy: 0, dp: 0 }, { k: 0.8, dy: 0.15, dp: -0.1 }, { k: 0.9, dy: -0.15, dp: -0.1 }, { k: 0.75, dy: 0, dp: 0 }];
@@ -1477,9 +1473,17 @@ export async function buildShot(aspect) {
     [cut('Nobody here has seen'), TWO, 'celebrate'],
     [cut('A workman runs to Anthony'), TWO, 'hotelfront', { runner: true }],
     [cut('A workman runs to Anthony', 'Eight'), TWO, 'argument'],
-    [cut('A workman runs to Anthony', 'One'), TWO, 'argument', { focus: 'rouse' }],
-    [cut('A workman runs to Anthony', 'once'), TWO, 'shingles'],
-    [cut('Another is his clerk'), TWO, 'argument', { focus: 'dimick' }],
+    [cut('One of them is Henry Rouse'), TWO, 'argument', { focus: 'rouse' }],
+    [cut('He arrived in this part'), TWO, 'school', { who: 'rouse' }],
+    [cut('paid partly in wooden shingles'), TWO, 'shingles'],
+    [cut('He has been a lumberman'), TWO, 'argument', { focus: 'rouse' }],
+    [cut('Now he holds the lease'), fire, 'arrive'],
+    [cut('Another is George Dimick'), TWO, 'argument', { focus: 'dimick' }],
+    [cut('and a year ago he was running'), TWO, 'school', { who: 'dimick', place: 'Milwaukee, 1860' }],
+    [cut('He is a relative'), TWO, 'newcomer'],
+    [cut('and Rouse made him'), TWO, 'clerk'],
+    [cut('Twelve years from now'), book, 'cover'],
+    [cut('and most of what follows'), TWO, 'argument', { focus: 'dimick' }],
     [cut('Seven of them run'), TWO, 'runout', { dimick: at('Dimick goes the other way') }],
     [cut('That errand is why'), TWO, 'coming', { calm: true }],
     [cut('They gather on a few'), TWO, 'gather'],
@@ -1495,7 +1499,7 @@ export async function buildShot(aspect) {
     [line('One man has been watching').end + 0.2, fire, 'edge'],
     [cut('Another struggles out'), TWO, 'blanket'],
     [cut('He lives four hours'), fire, 'creekside'],
-    [cut('A woman wades'), TWO, 'flee', { hill: at('A man climbs') }],
+    [cut('A man climbs'), TWO, 'flee', { hill: at('A man climbs') }],
     [cut('Henry Rouse is within'), fire, 'near'],
     [cut('He runs for a ravine'), TWO, 'rouserun', runCue],
     [at('throws them clear') + 0.35, fire, 'wallet'],
@@ -1505,21 +1509,14 @@ export async function buildShot(aspect) {
     [cut('Behind them the well'), TWO, 'arcs'],
     [cut('Dimick says the roar'), TWO, 'witness', { out: true }],
     [S[7], TWO, 'roll', { count: S[7] + 0.2 }],
-    [cut('Some die in the fire'), fire, 'burning'],
-    [cut('A history of the oil region'), book, 'cover'],
-    [cut('W. S. Skinner'), TWO, 'roll', rollCue],
-    [cut('W. S. Skinner', 'George'), map, 'wide'],
-    [cut('Judson Mason'), TWO, 'roll', rollCue],
-    [cut('G. W. Bentley', 'James'), map, 'east'],
-    [cut('A man written down'), TWO, 'roll', rollCue],
+    [cut('Others are carried out'), fire, 'burning'],
     [cut('Eight or ten more'), hotel, 'chairs'],
     [cut('And he is sure of one'), TWO, 'coming', { flash: at('Ten minutes later') - 0.4 }],
-    [cut('One name on the list'), TWO, 'carried'],
+    [cut('Henry Rouse is carried'), TWO, 'carried'],
     [cut('He lives five hours'), TWO, 'spoon'],
     [cut('Most of what he owns'), will, 'wide'],
     [cut('The county built a home'), TWO, 'today', { then: true }],
     [cut('it is still running'), TWO, 'today'],
-    [cut('So his is the name'), TWO, 'roll', { count: -99, names: rollCue.names.map(() => -99), others: at('There were eighteen') }],
     [S[8], fire, 'burning'],
     [cut('In the end they put'), TWO, 'bury'],
     [cut('Earth and manure', 'load'), after, 'buried'],
@@ -1540,9 +1537,9 @@ export async function buildShot(aspect) {
     [cut('And nobody wrote'), TWO, 'buckets'],
     [cut('And nobody wrote', 'The'), valley, 'fires'],
     [S[10], stackSet, 'stacks'],
-    [cut('And on one evening'), TWO, 'roll', { count: cut('And on one evening') + 0.1, names: rollCue.names.map((_, i) => at('And on one evening', 'Twelve') + i * 0.05), seven: at('And on one evening', 'Seven') }],
+    [cut('And on one evening'), TWO, 'roll', { count: cut('And on one evening') + 0.1 }],
     [cut('One more clause'), will, 'clause'],
-    [cut('Rouse does not name them'), TWO, 'gentlemen', { smith: at('Rouse does not name them', 'Uriah'), wheeler: at('Rouse does not name them', 'E.') }],
+    [cut('One more clause', 'I'), TWO, 'gentlemen', { smith: at('One more clause', 'I') + 0.5, wheeler: at('One more clause', 'I') + 1.1 }],
     [cut('The will was proved'), TWO, 'today'],   // the sum goes up over this one
     [cut('And the two men who carried'), TWO, 'named', { names: at('And the two men who carried') + 0.2, shake: at('A hundred dollars each') }],
   ];
@@ -1584,24 +1581,26 @@ export async function buildShot(aspect) {
     [S[4], word('On the Buchanan farm') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.12, [['April 17, 1861', GOLD, 84, 900], ['Fort Sumter: April 12', CREAM, 52]], a, T > word('Five days earlier') ? 2 : 1)],
     [word('On the Buchanan farm'), word('Just after supper') - 0.2, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.1, [['The Buchanan farm', GOLD, 72, 900], ['east bank of Oil Creek'], ['an old well, being drilled deeper']], a, T > word('On the Buchanan farm', 'It') ? 3 : 2)],
     [word('It is later estimated'), word('Nobody here has seen'), (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.12, [['3,000 barrels a day', GOLD, 76, 900], ['biggest well that week: 20', CREAM, 52]], a, T > word('The biggest well in') ? 2 : 1)],
-    [word('A workman runs to Anthony', 'One'), word('Seven of them run') - 0.2, (g, W, H, a, u, T) => T < word('Another is his clerk')
-      ? card(g, W, H, 0.5, 0.15, [['Henry Rouse, 37', GOLD, 72, 900], ['holds the lease on the well'], ['schoolteacher, lumberman,'], ['state legislator']], a, T > word('A workman runs to Anthony', 'once') ? 4 : 2)
-      : card(g, W, H, 0.5, 0.12, [['George Dimick', GOLD, 72, 900], ['his clerk']], a)],
+    [word('One of them is Henry Rouse'), word('He arrived in this part') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.15, [['Henry Rouse, 37', GOLD, 72, 900]], a)],
+    [word('He has been a lumberman'), word('Now he holds the lease') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.15, [['Henry Rouse, 37', GOLD, 72, 900], ['schoolteacher, lumberman,'], ['state legislator']], a)],
+    [word('Now he holds the lease'), word('Another is George Dimick') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.12, [['The Buchanan farm', GOLD, 72, 900], ["Rouse's lease, a short walk away"]], a)],
+    [word('Another is George Dimick'), word('and a year ago he was running') - 0.1, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.15, [['George Dimick, 22', GOLD, 72, 900], ["a farmer's son from Wisconsin"]], a, T > word('Another is George Dimick', 'a') ? 2 : 1)],
+    [word('He is a relative'), word('and Rouse made him') - 0.1, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.15, [['George Dimick', GOLD, 72, 900], ['a relative of the Rouse family'], ['Oil Creek, autumn 1860']], a, T > word('He came to Oil Creek') ? 3 : 2)],
+    [word('and most of what follows'), word('Seven of them run') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.15, [['George Dimick', GOLD, 72, 900], ["Rouse's clerk and cashier"], ['the account is his']], a)],
     [S[5], S[6] - 0.05, (g, W, H, a, u) => clockFace(g, W, H, Math.min(18, 18 * smooth(u / (S[6] - S[5] - 1.2))), a)],
     [word('An acre of ground', 'Two'), word('So are the people') - 0.1, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.14, [['Alight in the same instant', GOLD, 56, 900], ['2 wells and their tanks'], ['a barn'], ['a great many full barrels']], a,
       2 + (T > word('a barn, and a great') ? 1 : 0) + (T > word('a great many full') ? 1 : 0))],
     [word('Dimick is a hundred yards'), word('He compares them') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['George Dimick', GOLD, 64, 900], ['100 yards away, running back']], a)],
     [word('One man has been watching'), word('He runs along the tops') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Two tiers of barrels', GOLD, 64, 900], ['against the foot of the hill']], a)],
-    [word('He lives four hours'), word('A woman wades') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 4 hours', CREAM, 64, 900]], a)],
+    [word('He lives four hours'), word('A man climbs') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 4 hours', CREAM, 64, 900]], a)],
     [word('Henry Rouse is within'), word('He runs for a ravine') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Henry Rouse', GOLD, 72, 900], ['20 feet from the well']], a)],
     [word('Behind them the well', 'under'), word('Dimick says the roar') - 0.1, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.08, [['Smoke: 100 feet higher', CREAM, 52, 900], ['burning oil falling in arcs', CREAM, 46]], a, T > word('Burning drops fly') ? 2 : 1)],
-    [word('An older account'), word('Some die in the fire') - 0.1, (g, W, H, a) => card(g, W, H, LAND ? 1.13 : 0.5, LAND ? 0.4 : 0.5, [['15 in an older account (1865)', CREAM, 50, 900]], a)],
     [word('Eight or ten more'), word('And he is sure of one') - 0.2, (g, W, H, a, u, T) => T < word('Of the eight men who')
       ? card(g, W, H, 0.5, 0.1, [['8 or 10 more', GOLD, 80, 900], ['maimed or disfigured for life']], a)
       : card(g, W, H, 0.5, 0.1, [['8 men in the room', CREAM, 60, 900], ['1 not hurt', GOLD, 76, 900]], a, T > word('Of the eight men who', 'Dimick') ? 2 : 1)],
-    [word('Ten minutes later'), word('One name on the list') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Ten minutes later:', CREAM, 52], ['4 times as many', GOLD, 84, 900]], a)],
+    [word('Ten minutes later'), word('Henry Rouse is carried') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Ten minutes later:', CREAM, 52], ['4 times as many', GOLD, 84, 900]], a)],
     [word('He lives five hours'), word('Most of what he owns') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 5 hours', CREAM, 60, 900]], a)],
-    [word('it is still running'), word('So his is the name') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['The Rouse Estate', GOLD, 68, 900], ['still running']], a)],
+    [word('it is still running'), line('The county built a home').end + 0.4, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['The Rouse Estate', GOLD, 68, 900], ['still running']], a)],
     [word('What was left after'), word('And the two men who carried') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['$186,000', GOLD, 92, 900], ['the balance, to Warren County']], a)],
     [word('The well burns for three days'), word('In the end they put') - 0.1, (g, W, H, a, u, T) => days(g, W, H, clamp01(u / 2.2), a)],
     [word('What is left', 'where'), word('And the well itself?') - 0.2, (g, W, H, a) => card(g, W, H, 0.5, 0.12, [['Burned', GOLD, 60, 900], ['2 wells and their tanks'], ['a barn'], ['the barrels']], a)],

@@ -50,11 +50,11 @@ NUMBERS = [   # spoken -> shown, longest first; every one is read aloud exactly 
     ('eight hundred wells', '800 wells'), ('fifty yards', '50 yards'), ('twenty feet', '20 feet'), ('six-inch', '6-inch'),
     ('six thousand', '6,000'), ('Forty barrels', '40 barrels'), ('Ten barrels', '10 barrels'), ('Forty,', '40,'),
     ('Fifteen months', '15 months'), ('five hours', '5 hours'), ('Five hundred', '$500'), ('Nineteen people', '19 people'),
-    ('says fifteen', 'says 15'), ('a dozen', 'a dozen'), ('eight men', '8 men'), ('thirty-seven', '37'), ('three days', '3 days'),
+    ('says fifteen', 'says 15'), ('a dozen', 'a dozen'), ('eight men', '8 men'), ('thirty-seven', '37'), ('twenty-two', '22'), ('three days', '3 days'),
     ('April seventeenth', 'April 17'), ('Five days', '5 days'), ('twenty', '20'), ('one more week', 'one more week'),
 ]
 KEYS = ['whale oil', 'camphene', 'coal', 'Edwin Drake', 'hand pump', 'kitchen', 'rush', 'Derricks', 'boiler', 'boilers',
-        'natural gas', 'pressure', 'flows by itself', 'cannot see it at all', 'Civil War', 'Henry Rouse', 'shingles', 'George Dimick',
+        'natural gas', 'pressure', 'flows by itself', 'cannot see it at all', 'Civil War', 'Henry Rouse', 'shingles', 'George Dimick', 'Wisconsin', 'clerk and cashier',
         'monstrous', 'They need barrels', 'still lit', 'An acre', 'ravine', 'mud', 'Niagara Falls', 'manure', 'stops for good',
         'not burned', 'his will', 'spoon', 'his father', 'hired boy', 'black mare', 'roads', 'poor', 'mother', 'dead', 'creek',
         'contents', 'one fire at a time', 'will held', 'signed his claim away', 'Youngsville', 'still there', 'Clause nineteen',

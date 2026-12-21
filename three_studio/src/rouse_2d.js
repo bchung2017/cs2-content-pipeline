@@ -83,9 +83,12 @@ function glowAt(g, x, y, r, rgb, a = 0.5) {
   gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
   g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
+// The last hill painted, as its height at x: pines() plants on it, so that no tree stands in the sky above the ridge.
+let RIDGE = null;
 function hills(g, y, amp, col, seed, off = 0) {
+  RIDGE = (x) => y - amp * (0.6 * Math.sin((x + off) / 170 + seed) + 0.4 * Math.sin((x + off) / 61 + seed * 2));
   g.fillStyle = col; g.beginPath(); g.moveTo(X0, 1920);
-  for (let x = from(0, 30) - 30; x <= X1 + 30; x += 30) g.lineTo(x, y - amp * (0.6 * Math.sin((x + off) / 170 + seed) + 0.4 * Math.sin((x + off) / 61 + seed * 2)));
+  for (let x = from(0, 30) - 30; x <= X1 + 30; x += 30) g.lineTo(x, RIDGE(x));
   g.lineTo(X1 + 30, 1920); g.fill();
 }
 function pines(g, n, y0, y1, h0, h1, col, seed, off = 0) {
@@ -93,7 +96,8 @@ function pines(g, n, y0, y1, h0, h1, col, seed, off = 0) {
   for (let k = Math.floor((X0 + off - 160) / 1400); k <= Math.floor((X1 + off + 160) / 1400); k++) {
     const r = rng(seed + ((k % 89) + 89) % 89 * 131);
     for (let i = 0; i < n; i++) {
-      const x = r() * 1400 - 160 + k * 1400 - off, y = lerp(y0, y1, r()), h = lerp(h0, h1, r());
+      const x = r() * 1400 - 160 + k * 1400 - off, yr = lerp(y0, y1, r()), h = lerp(h0, h1, r());
+      const y = RIDGE ? Math.max(yr, RIDGE(x - h * 0.28), RIDGE(x + h * 0.28)) + 4 : yr;   // its whole foot on the hillside
       poly(g, col, [[x, y - h], [x - h * 0.28, y], [x + h * 0.28, y]]);
     }
   }
@@ -148,13 +152,6 @@ function burial(g, u, level, out = 0) {
 function label(g, s, x, y, px, col, weight = 700, align = 'left') {
   g.font = `${weight} ${px}px Montserrat, sans-serif`; g.textAlign = align; g.textBaseline = 'alphabetic'; g.fillStyle = col; g.fillText(s, x, y);
 }
-// The list of the dead in Henry (1873), with each home as printed there, in the order the narration reads them; the
-// figure that stands for each (nothing is known of what any of them looked like), and where in the nineteen it stands.
-const ROLL = [['W. S. Skinner', 'Wattsburg, Pa.', 'work2'], ['James Walker', 'Butler Co., Pa.', 'gent2'], ['George Hayes', 'Chautauqua Co., N.Y.', 'work3'],
-  ['Philander Stevens', 'Chautauqua Co., N.Y.', 'gent1'], ['Albert Gardner', 'Pontiac, Mich.', 'work1'], ['Judson Mason', 'New York State', 'shop'],
-  ['G. W. Bentley', 'Harlansburg, Pa.', 'gent3'], ['James Perry', 'Utica, N.Y.', 'work4'], ['Jos. Floyd', 'Utica, N.Y.', 'work2'], ['Easton', '', 'gent2'],
-  ['Augustus Cummings', 'orphan boy', 'boy'], ['Henry R. Rouse', 'Enterprise, Pa.', 'rouse']];
-const ROLL_AT = [1, 3, 4, 6, 8, 10, 11, 13, 15, 18, 16, 0];
 
 // ---- Fire.
 // One flame: a wide foot and a tip pulled sideways.
@@ -217,7 +214,7 @@ function nightFireBg(g, u, scroll = 0, fireX = 270, groundAt = 0) {   // the bur
   const fx = fireX - scroll * 0.04;
   smokeColumn(g, fx, 700, u);
   hills(g, 930, 50, '#22121a', 1, scroll * 0.1);
-  pines(g, 26, 900, 960, 60, 130, '#160c10', 7, scroll * 0.2);
+  pines(g, 26, 900, 960, 60, 130, '#160c10', 7, -scroll * 0.1);
   g.globalCompositeOperation = 'lighter'; glowAt(g, fx, 800, 1100, '255,120,40', 0.5 + 0.08 * Math.sin(u * 11) + 0.05 * Math.sin(u * 23)); g.globalCompositeOperation = 'source-over';
   burningYard(g, fx, u);
   fire(g, fx, 1065, 1, u);
@@ -469,7 +466,7 @@ export const SCENES = {
 
   // After supper in the sitting room of the hotel: the war.
   argument(g, u, c) {
-    if (c.focus && !land) { g.translate(540, 1000); g.scale(1.35, 1.35); g.translate(c.focus === 'rouse' ? -700 : -900, -1000); }
+    if (c.focus && !land) { g.translate(540, 1000); g.scale(1.35, 1.35); g.translate(c.focus === 'rouse' ? -700 : -900, -1000); X1 = 1300; }
     room(g, '#7a5a3c', '#3a2618', 0);
     for (let x = from(40, 70); x < X1; x += 70) rect(g, 'rgba(0,0,0,0.07)', x, 0, 24, GY);
     windowAt(g, 760, land ? 470 : 300, 220, land ? 240 : 300, '#1a1e36');
@@ -495,6 +492,55 @@ export const SCENES = {
       fig(g, 0, 0, H, p, who, { hipAt: [x, GY - 0.27 * H] });
     }
     if (c.focus) { const x = c.focus === 'rouse' ? 790 : land ? 1400 : 1030, y = GY - 0.27 * H - 0.62 * H + 6 * Math.sin(u * 3); poly(g, '#ffd23f', [[x - 16, y - 22], [x + 16, y - 22], [x, y]]); }   // which of them
+  },
+
+  // A schoolroom: c.who ('rouse' in Pennsylvania, 'dimick' in Milwaukee) teaching, c.place the name over it.
+  school(g, u, c) {
+    room(g, '#8a7458', '#4a3624', 90);
+    windowAt(g, land ? -150 : 60, 380, 200, 260, '#b8d4e4');
+    rect(g, '#2a1c12', 330, 360, 470, 300); rect(g, '#1e2a26', 344, 374, 442, 272);
+    label(g, 'A  B  C', 565, 480, 76, '#e8e4d8', 700, 'center'); label(g, '1  2  3', 565, 590, 76, '#e8e4d8', 700, 'center');
+    if (c.place) label(g, c.place, 565, 326, 44, '#f6efe2', 800, 'center');
+    const H = 400, tap = 0.5 + 0.5 * Math.sin(u * 2.4), tip = [lerp(430, 700, smooth((u % 5.2) / 5.2)), 640];
+    let t = talk(u, 3, { ...STAND, yaw: 60, lean: 4 }, 0.6);
+    t = { ...t, armR: [lerp(118, 132, tap), 12, 14] };
+    const j = fig(g, 200, GY, H, t, c.who || 'rouse');
+    seg(g, '#c8a878', 5, j.handR, [j.handR[0] + 0.7 * (tip[0] - j.handR[0]) * 0.5 + 60, j.handR[1] - 70 - 20 * tap]);
+    // The class, on its bench: one hand goes up, then another.
+    rect(g, '#3a2a1c', 560, GY - 70, 470, 16); for (const x of [580, 1010]) rect(g, '#3a2a1c', x, GY - 70, 14, 70);
+    for (const [i, x, who] of [[0, 640, 'boy'], [1, 790, 'boy'], [2, 940, 'boy']]) {
+      const up = smooth((Math.sin(u * 1.3 + i * 2.1) - 0.55) / 0.3);
+      const p = { ...face({ ...SIT, lean: 4 }, -1), armR: [lerp(SIT.armR?.[0] ?? 20, 165, up), 10, lerp(SIT.armR?.[2] ?? 60, 6, up)] };
+      fig(g, 0, 0, 250, p, who, { hipAt: [x, GY - 70 - 2] });
+    }
+  },
+  // The newcomer: Dimick walks in to the oil creek with his bag. c.place: the name over it.
+  newcomer(g, u, c) {
+    dayBg(g, ['#b8a888', '#e4d8bc'], '#7a6238', 9);
+    for (const [x, h] of [[150, 300], [330, 240], [820, 330], [985, 260]]) derrick(g, x, 1010, h, '#5a4430', 6);
+    if (c.place) label(g, c.place, 540, 330, 46, '#3a2a1c', 800, 'center');
+    act(g, 'swing_maul', u, 'work2', { x: 880, H: 330 });
+    const H = 420, d = 150 * (Math.min(u, 3.2) + coast(u - 3.2, 0.3)), x = 120 + d;
+    const m = stick(null, x, GY, H, walk(steps(d, H)), '#000', { measure: true });
+    const grip = [x + 0.03 * H, m.hip[1] - 0.04 * H];
+    const j = fig(g, x, GY, H, hold({ ...walk(steps(d, H)), yaw: 90 }, 'R', grip, x, GY, H), 'dimick');
+    seg(g, '#2a1c12', 6, j.handR, [j.handR[0], j.handR[1] + 16]);
+    g.fillStyle = '#6a3a2a'; g.beginPath(); g.moveTo(j.handR[0] - 62, j.handR[1] + 16); g.lineTo(j.handR[0] + 62, j.handR[1] + 16); g.lineTo(j.handR[0] + 54, j.handR[1] + 96); g.lineTo(j.handR[0] - 54, j.handR[1] + 96); g.fill();
+    rect(g, '#4a2418', j.handR[0] - 62, j.handR[1] + 40, 124, 8);
+  },
+  // Rouse's clerk and cashier: Dimick at the ledger, the cash box beside it, Rouse giving him the day's business.
+  clerk(g, u) {
+    room(g, '#6a5a44', '#2e2218', 0);
+    windowAt(g, 660, land ? 480 : 300, 240, land ? 250 : 300, '#b0c8d4');
+    table(g, 620, 900, 520);
+    rect(g, '#efe4c8', 400, 886, 220, 14); rect(g, '#d8cca8', 508, 884, 4, 16);
+    rect(g, '#3a3a40', 690, 846, 120, 54); rect(g, '#55555c', 690, 846, 120, 10); rect(g, '#c8a040', 742, 864, 16, 14);
+    const H = 400, hip = [330, GY - 0.27 * H];
+    chair(g, 330, GY, 1);
+    const p = hold({ ...SIT, lean: 28 }, 'R', [462 + 30 * Math.sin(u * 3), 882 + 3 * Math.sin(u * 17)], 0, 0, H, { hipAt: hip });
+    const j = fig(g, 0, 0, H, p, 'dimick', { hipAt: hip });
+    seg(g, '#1a1414', 4, j.handR, [j.handR[0] + 12, j.handR[1] - 26]);
+    fig(g, 960, GY, 420, talk(u, 6, { ...STAND, yaw: -60, lean: 4 }, 0.9), 'rouse');
   },
 
   // Rouse as a young schoolteacher, poling a raft of shingles down the river to sell.
@@ -841,7 +887,7 @@ export const SCENES = {
     }
     act(g, 'drag_person', 4.9 + u, ['rouse', 'work2', 'work1'], { x: 150, y: GY + 30, H: 230 });
     const a = smooth((u - 0.8) / 0.4) * (1 - smooth((u - 5) / 0.5));   // how tall: a mark beside it while the line gives the figure
-    if (a > 0) { g.save(); g.globalAlpha = a; seg(g, '#ffd23f', 6, [800, 1060], [800, 150]); seg(g, '#ffd23f', 6, [770, 1060], [830, 1060]); seg(g, '#ffd23f', 6, [770, 150], [830, 150]); label(g, '60 - 70 feet', 650, 1124, 46, '#ffd23f', 900); g.restore(); }
+    if (a > 0) { g.save(); g.globalAlpha = a; seg(g, '#ffd23f', 6, [800, 1060], [800, 150]); seg(g, '#ffd23f', 6, [770, 1060], [830, 1060]); seg(g, '#ffd23f', 6, [770, 150], [830, 150]); label(g, '60 - 70 feet', 772, 240, 46, '#ffd23f', 900, 'right'); g.restore(); }
     g.restore(); X0 = x0; X1 = x1;
     wash(g, `rgba(255,110,30,${0.07 + 0.03 * Math.sin(u * 13)})`);
   },
@@ -924,7 +970,7 @@ export const SCENES = {
     nightFireFg(g, u, 0);
   },
 
-  // A woman wades nearly across the creek before she knows what she is doing; a man climbs the hill behind the well,
+  // A man climbs the hill behind the well,
   // sure it is the day of judgment. c.hill: when he is spoken of.
   flee(g, u, c) {
     vgrad(g, ['#1a0e14', '#5a2014', '#c0481c'], 0, 1010);
@@ -946,13 +992,6 @@ export const SCENES = {
     band(g, '#22140e', 1000, 40);
     vgrad(g, ['#2a2030', '#14101c'], 1030, 1920);
     for (let i = 0; i < 9; i++) ell(g, `rgba(255,${130 + (i % 3) * 30},50,${0.2 + 0.1 * Math.sin(u * 3 + i)})`, 120 + i * 105 + 20 * Math.sin(u * 0.8 + i), 1070 + (i % 4) * 38, 70 - (i % 3) * 14, 5);
-    const stop = 4.2, wd = 135 * (Math.min(u, stop) + coast(u - stop, 0.3)), wx = 170 + wd, turn = smooth((u - stop - 0.5) / 0.6);
-    const bob = 8 * Math.sin(wd / 28);
-    const wp = { ...STAND, yaw: lerp(90, -60, turn), lean: lerp(14, 0, turn), legR: [20 * Math.sin(wd / 28), 6, 14], legL: [-20 * Math.sin(wd / 28), 6, 14],
-      armR: [lerp(100 + 20 * Math.sin(wd / 28), 60, turn), 40, lerp(30, 120, turn)], armL: [lerp(100 - 20 * Math.sin(wd / 28), 20, turn), 40, 30] };
-    fig(g, 0, 0, 400, wp, 'woman', { hipAt: [wx, 1078 + bob] });
-    band(g, 'rgba(30,22,36,0.93)', 1066, 900);                                // the water she is waist-deep in
-    for (let j = 0; j < 3; j++) { const a = ((u * 0.9 + j / 3) % 1); g.strokeStyle = `rgba(255,170,110,${0.5 * (1 - a) * (u < stop + 0.5 ? 1 : 0.4)})`; g.lineWidth = 4; g.beginPath(); g.ellipse(wx - 20 * a, 1068, 50 + a * 90, 6 + a * 8, 0, 0, TAU); g.stroke(); }
     for (let i = 0; i < 5; i++) ell(g, `rgba(255,150,60,${0.16 + 0.08 * Math.sin(u * 3 + i)})`, 200 + i * 190 + 20 * Math.sin(u + i), 1120 + (i % 3) * 40, 80, 5);
   },
 
@@ -978,36 +1017,18 @@ export const SCENES = {
     if (lit > 0) { wash(g, `rgba(255,120,40,${0.08 * lit + 0.3 * bang})`); }
   },
 
-  // The nineteen. Twelve take their names from the list as they are read; seven have none on it.
-  // c.count: when they appear; c.names: when each of ROLL is read; c.seven: the unnamed; c.others: all but Rouse.
+  // The nineteen, counted: nothing is known of what any of them looked like. c.count: when they appear.
   roll(g, u, c) {
     wash(g, '#16121a');
-    const L = land;   // wide: the nineteen on the left, the list beside them
-    glowAt(g, L ? 520 : 540, 560, 700, '90,60,60', 0.35);
-    const t0 = c.count ?? -9, names = c.names || [], seven = c.seven ?? 1e9, others = c.others ?? 1e9;
-    const place = (i) => L ? [130 + (i % 10) * 86 + (i >= 10 ? 43 : 0), i < 10 ? 520 : 762] : [150 + (i % 10) * 87 + (i >= 10 ? 43 : 0), i < 10 ? 440 : 628];
-    let named = 0;
+    const L = land, mx = L ? 960 : 540, t0 = c.count ?? -9;
+    glowAt(g, mx, 560, 700, '90,60,60', 0.35);
     for (let i = 0; i < 19; i++) {
-      const [x, y] = place(i), appear = smooth((u - t0 - i * 0.07) / 0.3), n = ROLL_AT.indexOf(i);
-      if (appear <= 0) continue;
-      const read = n >= 0 && names[n] !== undefined ? smooth((u - names[n]) / 0.35) : 0, boy = n === 10, H = (boy ? 118 : 160) * (L ? 1.25 : 1);
-      const hop = read > 0 && read < 1 ? 0.06 * Math.sin(Math.PI * read) : 0;
-      const pose = { ...STAND, yaw: 20 - (i % 5) * 9, air: hop };
-      const pulse = n < 0 && u > seven ? 0.35 + 0.25 * Math.sin((u - seven) * 3 + i) : 0;
-      const dim = n === 11 && u > others ? 0.45 * smooth((u - others) / 0.5) : 0;
-      stick(g, x, y, H, pose, pulse ? `rgb(${74 + 90 * pulse | 0},${70 + 86 * pulse | 0},${80 + 90 * pulse | 0})` : '#4a4650', { alpha: appear * (1 - read) });
-      if (read > 0) { fig(g, x, y, H, pose, ROLL[n][2], { alpha: read * (1 - dim) }); named++; }
+      const x = mx - (L ? 480 : 392) + (i % 10) * (L ? 104 : 87) + (i >= 10 ? (L ? 52 : 43) : 0), y = i < 10 ? (L ? 600 : 560) : (L ? 850 : 800);
+      const appear = smooth((u - t0 - i * 0.07) / 0.3); if (appear <= 0) continue;
+      const lit = 0.3 + 0.2 * Math.sin(u * 1.6 + i * 1.3);
+      stick(g, x, y, L ? 200 : 170, { ...STAND, yaw: 20 - (i % 5) * 9 }, `rgb(${74 + 70 * lit | 0},${70 + 66 * lit | 0},${80 + 70 * lit | 0})`, { alpha: appear });
     }
-    // The list, as it is read.
-    names.forEach((t, n) => {
-      const k = smooth((u - t) / 0.3); if (k <= 0) return;
-      const slot = n === 11 ? 0 : n + 1, x = L ? (slot < 6 ? 1040 : 1450) : slot < 6 ? 104 : 556, y = L ? 226 + (slot % 6) * 100 : 722 + (slot % 6) * 74, fresh = u - t < 1.2 && n !== 11;
-      g.globalAlpha = k * (n === 11 && u > others ? 0.55 : 1);
-      label(g, ROLL[n][0], x, y, L ? 36 : 37, fresh ? '#ffd23f' : '#f6efe2', 800);
-      if (ROLL[n][1]) label(g, ROLL[n][1], x, y + (L ? 34 : 30), L ? 26 : 24, '#c8c0b6', 600);
-      g.globalAlpha = 1;
-    });
-    if (u > t0 + 0.4) { g.globalAlpha = smooth((u - t0 - 0.4) / 0.4); label(g, '19', L ? 520 : 540, L ? 236 : 222, L ? 150 : 130, '#ffd23f', 900, 'center'); label(g, 'died of the fire', L ? 520 : 540, L ? 284 : 264, L ? 38 : 34, '#f6efe2', 700, 'center'); g.globalAlpha = 1; }
+    if (u > t0 + 0.4) { g.globalAlpha = smooth((u - t0 - 0.4) / 0.4); label(g, '19', mx, L ? 300 : 290, L ? 170 : 150, '#ffd23f', 900, 'center'); label(g, 'died of the fire', mx, L ? 352 : 338, L ? 40 : 36, '#f6efe2', 700, 'center'); g.globalAlpha = 1; }
   },
 
   // Rouse is carried in to the shanty and laid on a workman's bed. Also used, at night outside, for the last line.
@@ -1024,7 +1045,7 @@ export const SCENES = {
     nightFireFg(g, u, 0);
     for (const [x, name, t] of [[hip[0] - 220, 'Uriah Smith', c.smith], [hip[0] + 208, 'E. N. Wheeler', c.wheeler]]) {
       if (t === undefined || u < t) continue;
-      g.globalAlpha = clamp01((u - t) / 0.35); label(g, name, x, GY - 470, 46, '#f4e6c8', 800, 'center'); g.globalAlpha = 1;
+      g.globalAlpha = clamp01((u - t) / 0.35); label(g, name, land ? x : Math.max(260, x), GY - 470, 46, '#f4e6c8', 800, 'center'); g.globalAlpha = 1;
     }
   },
   // The two of them afterwards, by day: named, and a hundred dollars each.
@@ -1205,11 +1226,12 @@ export function draw2d(g, name, u, c = {}, W, H) {
     X0 = 0; X1 = 1080;
     g.scale(W / 1080, H / 1920); g.translate(540, 1200); g.scale(1.2, 1.2); g.translate(-540, -GY);
   }
-  SCENE = name;
+  SCENE = name; RIDGE = null;
   SCENES[name](g, u, c || {});
   g.restore();
 }
 const LANDVIEW = {
+  school: { s: 1.0, cx: 560, gy: 0.82 }, clerk: { s: 1.35, cx: 560 },
   shop: { s: 1.3, cx: 520 }, pump: { s: 1.05, cx: 600 }, writer: { s: 1.35, cx: 510 }, rush: { s: 1.05, cx: 560 }, stoker: { s: 1.3, cx: 560 },
   worried: { s: 1.15, cx: 620 }, celebrate: { s: 1.05, cx: 560 }, argument: (u, c) => c.focus === 'rouse' ? { s: 1.5, cx: 570, gy: 0.86 } : c.focus === 'dimick' ? { s: 1.5, cx: 1180, gy: 0.86 } : { s: 1.1, cx: 590 }, runout: { s: 1.2, cx: 640 }, gather: { s: 1.0, cx: 700 },
   fog: { s: 1.05, cx: 540 }, candle: { s: 0.95, cx: 540 }, tiers: { s: 1.0, cx: 560 }, blanket: { s: 1.05, cx: 620 }, flee: { s: 0.9, cx: 600 },
