@@ -10,8 +10,7 @@ import { drawCaptions } from './captions.js';
 import { draw2d } from './rouse_2d.js';
 import { buildShot as well, blobSet, facetedBlob, rng, derrick } from './rouse_fire.js';
 import { buildShot as barrelStacks } from './barrel_stacks.js';
-import { loadFigures } from './actor.js';
-import { statues, claim, claimBox, clear, scatter, GEO, forest, clutter, birds, puffs, clouds } from './long_kit.js';
+import { claim, claimBox, clear, scatter, GEO, forest, clutter, birds, puffs, clouds } from './long_kit.js';
 
 export const FPS = 30;
 const CAPTION_Y = 0.68;   // every shot keeps its subject above this line
@@ -316,10 +315,6 @@ function sectionSet(aspect, cue, gltf) {
   const surfaceGroup = new THREE.Group(); surfaceGroup.position.y = 0.4; scene.add(surfaceGroup);
   claimBox(surfaceGroup, 0, -2.5, 2.6, 2.6); claimBox(surfaceGroup, -5.5, -3.5, 3.2, 2.6); claimBox(surfaceGroup, 2.4, 0.3, 4, 1.6);   // rig, shed, pump and tub
   clutter(surfaceGroup, (r) => [(r() - 0.5) * 120 * SW, -0.5 - r() * 40], { rocks: Math.round(40 * SW), tufts: Math.round(260 * SW), bushes: Math.round(20 * SW), scale: 1.4, seed: 60 });
-  statues(gltf, surfaceGroup, [
-    { at: [-3, -1.5], turn: 0.4, clip: 'Idle_Talking_Loop', t: 1.1, scale: 1.64 },
-    { at: [-4.6, -1.2], turn: -0.6, clip: 'Idle_Loop', t: 0.3, scale: 1.64, hat: 0.2 },
-  ]);
   const depthTag = tag(scene, [['69½ feet', GOLD, 1, 900]], 0.05, 0.5);
   const tags = [depthTag];
   return {
@@ -370,6 +365,18 @@ function valleySet(aspect, cue, gltf) {
     m.rotation.y = rand() * 3;
     scene.add(m);
     ridges.push([m.position.x, z, r, h]);
+  }
+  // The country beyond: row behind row of bigger hills out past where the fog closes, and across both ends of the valley,
+  // so that no view over the ridges or down the creek runs off the edge of the land.
+  {
+    const rand = rng(1861);   // its own stream: the valley's wells and trees stay where they were
+    const far = [flat(0x3a462a), flat(0x35412a), flat(0x414c30)];
+    const hill = (x, z, r, h) => { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6, 1), far[Math.floor(rand() * 3)]); m.position.set(x, h / 2 - 6, z); m.rotation.y = rand() * 3; scene.add(m); };
+    for (const [d, r, h] of [[150, 70, 70], [225, 95, 95], [320, 125, 120], [440, 165, 150], [590, 215, 185], [780, 280, 220], [1020, 360, 260], [1320, 460, 300]])
+      for (const side of [-1, 1]) for (let z = 520; z > -LEN - 900; z -= r * 0.8) hill(side * (d + rand() * r * 0.3), z + rand() * r * 0.3, r * (0.85 + rand() * 0.3), h * (0.75 + rand() * 0.5));
+    for (const z0 of [150, -LEN - 190]) for (let k = 0; k < 7; k++) for (let x = -130 + (k % 2) * 30; x <= 130; x += 60) {
+      const z = z0 + (z0 > 0 ? 1 : -1) * k * 95, r = 70 + k * 18; hill(x + rand() * 20, z, r, 50 + k * 22 + rand() * 30);
+    }
   }
   // How high the ridges stand over a point of the floor, at most (the cones are five-sided; this is their round hull).
   const ridgeY = (x, z) => Math.max(0, ...ridges.map(([cx, cz, r, h]) => h * (1 - Math.hypot(x - cx, z - cz) / r) - 4));
@@ -460,8 +467,6 @@ function valleySet(aspect, cue, gltf) {
     claimBox(street, x, z, 4.4, 4.4); claimBox(street, x + side * 4.2, z - 2, 3.6, 3);
     const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 2.4, 6), flat(0x2a2420)); stack.position.set(x + side * 4.2 + 1.2, 3.2, z - 2.6); street.add(stack);
   }
-  statues(gltf, street, near.slice(0, 8).map(([x, , z], i) => ({ at: [x - 2.5, z + 3], turn: i * 1.3, clip: i % 2 ? 'Idle_Talking_Loop' : 'Idle_Loop', t: i * 0.7, hat: i % 3 ? 0.1 : 0.2 })));
-  statues(gltf, street, Array.from({ length: 6 }, (_, i) => { const z = Z0 + 40 - i * 14; return { at: [roadX(z) + (i % 2 ? 2.9 : -2.9), z], turn: i % 2 ? -1.6 : 1.6, clip: 'Idle_Loop', t: i * 0.5, hat: i % 3 ? 0.1 : 0.2 }; }));
   const updateStreetSmoke = puffs(street, near, { per: 6, rise: 2.2, size: 0.9, life: 3.2, seed: 64, shade: [0.5, 0.48, 0.5] });
   scatter(street, GEO.barrel, flat(0x8a5a2c), 140, (r) => { const z = Z0 + 55 - r() * 110, x = roadX(z) + (r() < 0.5 ? -1 : 1) * (2.6 + r() * 12); return Math.abs(x - creekX(z)) < 3 ? null : [x, 0, z, 1]; }, 65);
   scatter(street, GEO.stump, flat(0x5a4028), 80, (r) => { const z = Z0 + 60 - r() * 120, x = creekX(z) + (r() - 0.5) * 70; return Math.abs(x - creekX(z)) < 4 ? null : [x, 0, z, 1.4]; }, 66);
@@ -593,8 +598,6 @@ function hotelSet(aspect, cue, gltf) {
   }
   scatter(out, GEO.barrel, flat(0x5a3a1e), 8, (r) => [-6 + r() * 12, 0, -11.2 - r() * 1.2, 0.9], 42);
   const windowGlow = glow(out, V(2, 2.3, -15.4), 7);
-  statues(gltf, out, [{ at: [-9, -12.2], turn: 0.3, clip: 'Idle_Talking_Loop', t: 0.5 }, { at: [-8, -11.4], turn: -2.6, clip: 'Idle_Loop', t: 0.8, hat: 0.2 },
-    { at: [6.5, -12.4], turn: 0.1, clip: 'Idle_Loop', t: 1.4 }, { at: [12, -9], turn: -1.2, clip: 'Idle_Loop', t: 0.2, hat: 0.2 }]);
   // The sitting room.
   const room = new THREE.Group(); room.position.set(0, 0, 100); scene.add(room);
   box(room, flat(0x7a5a3c), 9, 3, 0.15, 0, 1.5, -3.5);
@@ -629,7 +632,7 @@ function hotelSet(aspect, cue, gltf) {
   });
   const DIMICK = 3;
   // The men at the table, seated (the chair nearest the camera left empty so it does not block the view).
-  const men = statues(gltf, room, chairs.filter((c, i) => i !== 1).map((c, i) => ({ at: [c.x, c.z], y: 0.485, seat: true, turn: c.yaw, clip: i % 2 ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop', t: i * 0.9, hat: i % 3 === 0 ? 0.2 : 0 })));
+  const men = () => {};
   const lit = new THREE.Color(0xffc46a), unlit = new THREE.Color(0x2a2030), wood = new THREE.Color(0x6a4426), burnt = new THREE.Color(0x140c08);
   const p = V();
   return {
@@ -796,11 +799,8 @@ function wellSet(aspect, cue, gltf) {
   scatter(scene, GEO.barrel, flat(0x6a4422), 26, (r) => [6 + r() * 8, 0, 3 + r() * 5, 1], 74);
   const updateBirds = birds(scene, 9, V(0, 0, -10), 30, 26, 75);
   const rand2 = rng(76);
-  const onlookers = statues(gltf, scene, Array.from({ length: 16 }, (_, i) => {
-    const a = -0.3 - (i / 15) * 2.5, d = 9 + rand2() * 7, x = Math.cos(a) * d, z = Math.abs(Math.sin(a)) * d + 3;
-    return { at: [x, z], turn: Math.atan2(-x, -z), clip: i % 3 ? 'Idle_Loop' : 'Idle_Talking_Loop', t: i, hat: i % 4 ? 0.1 : 0.2, from: cue.arrive + rand2() * 4, to: cue.ignite };
-  }));
-  const watchers = statues(gltf, scene, Array.from({ length: 7 }, (_, i) => ({ at: [-18 + i * 6, 38 + (i % 2) * 3], turn: Math.PI + (i - 3) * 0.08, clip: i % 2 ? 'Idle_Loop' : 'Idle_Talking_Loop', t: i, from: cue.ignite + 8, to: cue.out })));
+  const onlookers = () => {};
+  const watchers = () => {};
   return {
     scene, camera,
     update(T, key, u, dur) {
@@ -858,7 +858,6 @@ function afterSet(aspect, cue, gltf) {
   clutter(scene, (r) => { const a = r() * 6.28, d = 8 + r() * 36; return [Math.cos(a) * d, Math.sin(a) * d * 0.8 + 6]; }, { rocks: 60, tufts: 160, bushes: 10, seed: 82, grass: 0x3a3a22, stone: 0x3a3430 });
   scatter(scene, GEO.barrel, flat(0x1a1210), 30, (r) => [4 + r() * 12, 0, 2 + r() * 8, 1, 0.5 + r() * 0.5], 83);   // burnt barrels
   const smoke = puffs(scene, [[0, 2, 0], [9, 1, -3], [12, 1, 1]], { per: 8, rise: 2.5, size: 1.6, life: 4, shade: [0.32, 0.3, 0.3], seed: 84 });
-  statues(gltf, scene, [[-9, 12], [-7, 13], [8, 14], [10, 12.5], [-2, 16]].map(([x, z], i) => ({ at: [x, z], turn: Math.atan2(-x, -z), clip: i % 2 ? 'Idle_Loop' : 'Idle_Talking_Loop', t: i })));
   return {
     scene, camera,
     update(T, key, u, dur) {
@@ -971,9 +970,8 @@ function shantySet(aspect, cue, gltf) {
   // The doctor's bag set down by the cot; the clergyman's book on the cot by the pillow.
   const bag = box(scene, flat(0x6a4628), 0.5, 0.32, 0.22, 0.9, 0.16, -0.35);
   const bk = box(scene, flat(0x7a2a1e), 0.22, 0.05, 0.3, -0.55, 0.71, -0.75);
-  statues(gltf, scene, [{ at: [-0.15, -1.0], y: 0.44, lie: true, turn: Math.PI / 2, clip: 'Death01', t: 9, hat: 0 }]);
-  const bearers = statues(gltf, scene, [{ at: [0.55, -2.1], turn: -0.25, clip: 'Idle_Loop', t: 0 }, { at: [1.5, -2.0], turn: -0.5, clip: 'Idle_Loop', t: 0.7 }]);
-  const priest = statues(gltf, scene, [{ at: [-0.35, -1.9], turn: -0.15, clip: 'Idle_Talking_Loop', t: 0.6, hat: 0 }]);
+  const bearers = () => {};
+  const priest = () => {};
   return {
     scene, camera,
     update(T, key, u, dur) {
@@ -1032,8 +1030,6 @@ function yardSet(aspect, cue, gltf) {
   box(scene, flat(0x6a4a2a), 0.8, 0.45, 0.6, -6.6, 0.22, 1.5);   // a crate
   claimBox(scene, 0, 0, 5, 5); claimBox(scene, -9.5, -2, 5.4, 4.4); claimBox(scene, -5, -0.5, 6, 0.5); claimBox(scene, 3.6, 2.1, 3.4, 2.2);   // rig, engine house, shaft, pump and tub
   claimBox(scene, 9.5, -4.7, 11, 2.4); claimBox(scene, -6.6, 1.5, 1, 0.8); claimBox(scene, -26, 0, 9.4, 800);   // the pile, the crate, the creek
-  statues(gltf, scene, [{ at: [-4.5, 3.5], turn: 0.9, clip: 'Idle_Talking_Loop', t: 0.4 }, { at: [-3.4, 4.3], turn: -2.2, clip: 'Idle_Loop', t: 1.3, hat: 0.2 },
-    { at: [-6.6, 1.5], y: 0.445, seat: true, turn: 1.2, clip: 'Sitting_Idle_Loop', t: 0.2 }, { at: [-12.5, 1.6], turn: 1.6, clip: 'Fixing_Kneeling', t: 0.5 }]);
   forest(scene, 260, (r) => { const x = (r() - 0.5) * 400, z = -30 - r() * 260; return x > -34 && x < -18 ? null : [x, z]; }, { size: [6, 14], seed: 113, color: 0x2a4a26 });
   forest(scene, 80, (r) => { const x = r() < 0.5 ? -40 - r() * 80 : 24 + r() * 80, z = -30 + r() * 25; return [x, z]; }, { size: [6, 12], seed: 114, color: 0x2f5a2a });
   clutter(scene, (r) => [(r() - 0.5) * 60, 14 - r() * 40], { rocks: 70, tufts: 500, bushes: 40, seed: 115 });
@@ -1139,7 +1135,6 @@ function barrelSet(aspect, gltf) {
   claim(scene, 0, 0, 1.4); claimBox(scene, 0, -10.4, 36, 2.8);   // the barrel itself and the pile
   scatter(scene, new THREE.CylinderGeometry(1, 1, 3, 10).translate(0, 1.5, 0), flat(0x6a4422), 14, (r) => [(r() < 0.5 ? -1 : 1) * (6 + r() * 6), 0, -3 - r() * 4, 1], 92);
   const wall = box(scene, flat(0x3a2e2a), 80, 20, 0.5, 0, 10, -16);
-  statues(gltf, scene, [{ at: [7.5, -4.5], turn: -1.2, clip: 'Idle_Loop', t: 0.3, scale: 3.3 }, { at: [-9, -2.5], turn: 0.6, clip: 'Idle_Talking_Loop', t: 0.9, scale: 3.3, hat: 0.2 }]);
   return {
     scene, camera,
     update(T, keyName, u, dur, o) {
@@ -1201,8 +1196,8 @@ function countySet(aspect, gltf) {
   forest(scene, 50, (r) => { const x = (r() - 0.5) * 300, z = -40 - r() * 160; return Math.abs(x) < 40 ? null : [x, z]; }, { size: [6, 12], seed: 104 });
   const updateClouds = clouds(scene, 10, { y: 90, span: 600, z: [-500, -100], seed: 105 });
   const updateBirds = birds(scene, 8, V(0, 0, -30), 40, 30, 106);
-  const then = statues(gltf, scene, [{ at: [-12, 1], turn: 0.4, clip: 'Fixing_Kneeling', t: 0.6 }, { at: [11.5, 0.5], turn: -1.6, clip: 'Idle_Loop', t: 0 }, { at: [2.5, 6], turn: 2.8, clip: 'Idle_Talking_Loop', t: 0.4, hat: 0.2 }]);
-  const now = statues(gltf, scene, [{ at: [-6, 12], y: 0.45, seat: true, turn: 0.2, clip: 'Sitting_Idle_Loop', t: 0, hat: 0 }, { at: [8, 11.6], turn: -0.6, clip: 'Idle_Talking_Loop', t: 0.5, hat: 0 }, { at: [9, 10.9], turn: 2.5, clip: 'Idle_Loop', t: 1, hat: 0 }]);
+  const then = () => {};
+  const now = () => {};
   tags[0].position.set(-8, 9, 0); tags[1].position.set(0, 14, -22); tags[2].position.set(0, 9, -14);
   return {
     scene, camera,
@@ -1377,7 +1372,7 @@ export async function buildShot(aspect) {
   const cut = (p, word) => at(p, word) - 0.12;
   const S = tl.sections;
 
-  const gltf = await loadFigures();
+  const gltf = null;   // no figures in 3D: people are drawn in 2D
   const lamp = lampSet(aspect, gltf);
   const sCue = {
     drill: [at('A well drilled'), at('August 1859', 'strikes') + 0.6], pump: at('They lift it out'),
@@ -1474,17 +1469,19 @@ export async function buildShot(aspect) {
     [cut('The gas expands'), section, 'deep'],
     [cut('A few small wells'), TWO, 'worried'],
     [cut('Because the oil'), section, 'gas'],
-    [S[4], hotel, 'outside'],
+    [S[4], TWO, 'hotelfront'],
     [cut('On the Buchanan farm'), fire, 'quiet'],
     [cut('On the Buchanan farm', 'It'), section, 'deep'],
     [cut('Just after supper'), fire, 'gusher'],
     [cut('It is later estimated'), fire, 'arrive'],
     [cut('Nobody here has seen'), TWO, 'celebrate'],
-    [cut('A workman runs to Anthony'), hotel, 'outside'],
+    [cut('A workman runs to Anthony'), TWO, 'hotelfront', { runner: true }],
     [cut('A workman runs to Anthony', 'Eight'), TWO, 'argument'],
-    [cut('A workman runs to Anthony', 'One'), hotel, 'room'],
+    [cut('A workman runs to Anthony', 'One'), TWO, 'argument', { focus: 'rouse' }],
+    [cut('A workman runs to Anthony', 'once'), TWO, 'shingles'],
+    [cut('Another is his clerk'), TWO, 'argument', { focus: 'dimick' }],
     [cut('Seven of them run'), TWO, 'runout', { dimick: at('Dimick goes the other way') }],
-    [cut('That errand is why'), fire, 'crowd'],
+    [cut('That errand is why'), TWO, 'coming', { calm: true }],
     [cut('They gather on a few'), TWO, 'gather'],
     [cut('The fires close by'), fire, 'gas'],
     [cut('The evening is damp'), TWO, 'fog'],
@@ -1506,7 +1503,7 @@ export async function buildShot(aspect) {
     [cut('Two men go in'), fire, 'burning'],
     [cut('Two men go in', 'In'), TWO, 'drag'],
     [cut('Behind them the well'), TWO, 'arcs'],
-    [cut('Dimick says the roar'), TWO, 'witness', { out: 1 }],
+    [cut('Dimick says the roar'), TWO, 'witness', { out: true }],
     [S[7], TWO, 'roll', { count: S[7] + 0.2 }],
     [cut('Some die in the fire'), fire, 'burning'],
     [cut('A history of the oil region'), book, 'cover'],
@@ -1517,11 +1514,11 @@ export async function buildShot(aspect) {
     [cut('A man written down'), TWO, 'roll', rollCue],
     [cut('Eight or ten more'), hotel, 'chairs'],
     [cut('And he is sure of one'), TWO, 'coming', { flash: at('Ten minutes later') - 0.4 }],
-    [cut('One name on the list'), shanty, 'carried'],
+    [cut('One name on the list'), TWO, 'carried'],
     [cut('He lives five hours'), TWO, 'spoon'],
     [cut('Most of what he owns'), will, 'wide'],
-    [cut('The county built a home'), county, 'home'],
-    [cut('it is still running'), county, 'today'],
+    [cut('The county built a home'), TWO, 'today', { then: true }],
+    [cut('it is still running'), TWO, 'today'],
     [cut('So his is the name'), TWO, 'roll', { count: -99, names: rollCue.names.map(() => -99), others: at('There were eighteen') }],
     [S[8], fire, 'burning'],
     [cut('In the end they put'), TWO, 'bury'],
@@ -1546,7 +1543,7 @@ export async function buildShot(aspect) {
     [cut('And on one evening'), TWO, 'roll', { count: cut('And on one evening') + 0.1, names: rollCue.names.map((_, i) => at('And on one evening', 'Twelve') + i * 0.05), seven: at('And on one evening', 'Seven') }],
     [cut('One more clause'), will, 'clause'],
     [cut('Rouse does not name them'), TWO, 'gentlemen', { smith: at('Rouse does not name them', 'Uriah'), wheeler: at('Rouse does not name them', 'E.') }],
-    [cut('The will was proved'), county, 'today', { bare: true }],   // the sum goes up over this one
+    [cut('The will was proved'), TWO, 'today'],   // the sum goes up over this one
     [cut('And the two men who carried'), TWO, 'named', { names: at('And the two men who carried') + 0.2, shake: at('A hundred dollars each') }],
   ];
   globalThis.CUTS_DEBUG = CUTS.map(([t, set, key]) => [t, Object.entries({ lamp, section, yard, bottle, valley, hotel, fire, after, will, shanty, barrel, county, stackSet, map, book }).find(([, v]) => v === set)?.[0] || '2d', key]);
@@ -1645,12 +1642,13 @@ export async function buildShot(aspect) {
         set.scene.traverse((o) => { if (o.isSprite && o.h && o.visible) fit([o], set.camera); });
       }
       film.scene = set.scene; film.camera = set.camera;
+      globalThis.VIEW_DEBUG = film;   // the set on screen, for the void check
     },
     overlay(g, T, W, H) {
       if (CUR) {
         g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
         const rel = (t) => Array.isArray(t) ? t.map(rel) : t - CUR.start;
-        const cues = CUR.cues ? Object.fromEntries(Object.entries(CUR.cues).map(([k, t]) => [k, k === 'zoom' ? t : rel(t)])) : {};
+        const cues = CUR.cues ? Object.fromEntries(Object.entries(CUR.cues).map(([k, t]) => [k, k === 'zoom' || typeof t !== 'number' ? t : rel(t)])) : {};
         cues.dur = CUR.end - CUR.start;
         draw2d(g, CUR.name, T - CUR.start, cues, W, H);
       }

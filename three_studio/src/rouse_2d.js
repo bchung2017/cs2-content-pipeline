@@ -436,8 +436,40 @@ export const SCENES = {
     fig(g, 760, GY, 400, b, 'gent2');
   },
 
+  // Anthony's Hotel from the street at dusk: men on the porch with the news. c.runner: a workman comes running, shouting.
+  hotelfront(g, u, c) {
+    vgrad(g, ['#1a1830', '#5a3a4a', '#c8784a'], 0, 1040);
+    hills(g, 950, 50, '#241c2a', 14); pines(g, 26, 940, 1000, 60, 130, '#1a1620', 15);
+    band(g, '#2a2019', 1040, 880);
+    if (land) { derrick(g, -300, 1030, 420, '#18121a', 6); rect(g, '#2a2018', 1290, 760, 300, 300); poly(g, '#1e1612', [[1265, 760], [1440, 660], [1615, 760]]); rect(g, '#e8a850', 1400, 860, 70, 90); }
+    g.save(); g.translate(600, 1060); g.scale(1.6, 1.6); g.translate(-600, -1060);
+    rect(g, '#5a4634', 300, 560, 600, 500); poly(g, '#3a2c20', [[270, 560], [600, 440], [930, 560]]);
+    for (let y = 590; y < 1060; y += 34) rect(g, 'rgba(0,0,0,0.12)', 300, y, 600, 3);
+    for (const x of [360, 500, 640, 780]) { rect(g, '#2a2018', x - 6, 606, 72, 102); rect(g, '#f0b458', x, 612, 60, 90); rect(g, '#2a2018', x + 27, 612, 6, 90); }
+    for (const x of [350, 770]) { rect(g, '#2a2018', x - 6, 854, 92, 122); rect(g, '#f0b458', x, 860, 80, 110); rect(g, '#2a2018', x + 37, 860, 6, 110); }
+    rect(g, '#1a120c', 555, 850, 90, 210); rect(g, '#e8a850', 563, 858, 74, 60);   // the door, a lit light over it
+    rect(g, '#e8dcc0', 420, 722, 360, 52); label(g, "ANTHONY'S HOTEL", 600, 759, 30, '#2a2018', 900, 'center');
+    rect(g, '#3a2c20', 270, 780, 660, 22); for (const x of [290, 480, 700, 890]) rect(g, '#3a2c20', x, 800, 16, 260);   // the porch
+    rect(g, '#3a2c20', 270, 1052, 660, 14);
+    g.restore();
+    glowAt(g, 600, 840, 700, '240,170,80', 0.2);
+    const H = 380;
+    if (c.runner) {   // he runs up from the well side, stops at the porch and points back the way he came
+      const v = RUN_V * H / 420, stop = 360, x0 = offL(-140), ta = 0.2 + (stop - x0) / v, d = Math.min(Math.max(0, u - 0.2) * v, stop - x0), turned = u > ta + 0.25;
+      for (const [x, who, seed, dir] of [[760, 'gent1', 3, 1], [870, 'work3', 4, -1]]) fig(g, x, GY, H, talk(u, seed, { ...STAND, yaw: (turned ? -1 : dir) * 72, lean: turned ? 8 : 2 }, turned ? 0.3 : 0.8), who);
+      if (u < ta) { const p = run(steps(d, H, RUN)); fig(g, 0, 0, H, p, 'work2', { hipAt: [x0 + d, GY - (p.air || 0) * H - hipUp(p, H)] }); }
+      else fig(g, stop, GY, H, { ...STAND, yaw: 60, lean: 10, armL: [-70, 24, 0], armR: [140 + 22 * Math.sin(u * 10), 14, 26] }, 'work2');
+    } else {   // the war news: a third man comes along the street with a paper
+      const w = Math.min(u * 150, offR(1250) - 990), x = offR(1250) - w, there = w >= offR(1250) - 990;
+      for (const [x2, who, seed, dir] of [[760, 'gent1', 3, 1], [870, 'work3', 4, there ? 1 : -1]]) fig(g, x2, GY, H, talk(u, seed, { ...STAND, yaw: dir * 72 }, 0.8), who);
+      const j = fig(g, x, GY, H, there ? { ...STAND, yaw: -78, lean: 6, armR: [70 + 6 * Math.sin(u * 5), 10, 30] } : { ...face(walk(steps(w, H), 8), -1), armR: [50, 10, 50] }, 'gent2');
+      g.save(); g.translate(j.handR[0], j.handR[1]); g.rotate(-0.25); rect(g, '#e8e2d0', -30, -44, 40, 54); rect(g, '#8a8478', -24, -36, 28, 3); rect(g, '#8a8478', -24, -28, 28, 3); g.restore();
+    }
+  },
+
   // After supper in the sitting room of the hotel: the war.
-  argument(g, u) {
+  argument(g, u, c) {
+    if (c.focus && !land) { g.translate(540, 1000); g.scale(1.35, 1.35); g.translate(c.focus === 'rouse' ? -700 : -900, -1000); }
     room(g, '#7a5a3c', '#3a2618', 0);
     for (let x = from(40, 70); x < X1; x += 70) rect(g, 'rgba(0,0,0,0.07)', x, 0, 24, GY);
     windowAt(g, 760, land ? 470 : 300, 220, land ? 240 : 300, '#1a1e36');
@@ -454,13 +486,15 @@ export const SCENES = {
       chair(g, x, GY, dir);
       fig(g, 0, 0, H, talk(u, seed, face({ ...SIT, lean: 6 }, dir), amt), who, { hipAt: [x, GY - 0.27 * H] });
     }
+    else { chair(g, 1030, GY, -1); fig(g, 0, 0, H, talk(u, 9, face({ ...SIT, lean: 6 }, -1), 0.15), 'dimick', { hipAt: [1030, GY - 0.27 * H] }); }
     table(g, 540, 930, 380);
     oilLamp(g, 470, 930, u);
-    for (const [x, dir, who, seed, amt] of [[300, 1, 'gent3', 1, 0.9], [790, -1, 'rouse', 2, 0.5]]) {
+    for (const [x, dir, who, seed, amt] of [[300, 1, 'gent3', 1, 0.9], [790, -1, 'rouse', 2, c.focus === 'rouse' ? 1 : 0.5]]) {
       chair(g, x, GY, dir);
       const p = talk(u, seed, face({ ...SIT, lean: 6 }, dir), amt);
       fig(g, 0, 0, H, p, who, { hipAt: [x, GY - 0.27 * H] });
     }
+    if (c.focus) { const x = c.focus === 'rouse' ? 790 : land ? 1400 : 1030, y = GY - 0.27 * H - 0.62 * H + 6 * Math.sin(u * 3); poly(g, '#ffd23f', [[x - 16, y - 22], [x + 16, y - 22], [x, y]]); }   // which of them
   },
 
   // Rouse as a young schoolteacher, poling a raft of shingles down the river to sell.
@@ -814,11 +848,11 @@ export const SCENES = {
 
   // Hundreds more were still on their way to it, seen from behind them. c.flash: when it goes up; they stop where they are.
   coming(g, u, c) {
-    const fl = c.flash ?? 5, t = u - fl, lit = smooth(t / 0.2), burst = t > 0 ? Math.exp(-t * 2.5) : 0;
+    const fl = c.calm ? 1e9 : c.flash ?? 5, t = u - fl, lit = smooth(t / 0.2), burst = t > 0 ? Math.exp(-t * 2.5) : 0, span = c.calm ? 16 : fl + 7;   // c.calm: the gusher before the fire, people coming to look
     farFire(g, u, lit, 0.3, burst);
     const r = rng(47), who = ['work1', 'gent2', 'work3', 'woman', 'work4', 'gent1', 'boy', 'work2', 'shop', 'gent3'], N = land ? 96 : 64, list = [];
     for (let i = 0; i < N; i++) {
-      const lane = r(), t0 = -7.5 + r() * (fl + 7), wait = r() * 0.35, tt = Math.min(u, fl + wait) - t0;
+      const lane = r(), t0 = -7.5 + r() * span, wait = r() * 0.35, tt = Math.min(u, fl + wait) - t0;
       if (tt <= 0) continue;
       const e = Math.min(0.86, tt / 8), s = (1 - e) ** 1.6;   // 1 beside us, 0 at the yard
       const fx = 652 + (lane - 0.5) * 560, sx = lerp(X0 - 150, X1 + 150, lane), x = lerp(fx, sx, s), y = lerp(1056, GY + 230, s), H = (i % 10 === 6 ? 0.7 : 1) * lerp(70, 520, s), dir = fx > x ? 1 : -1;
@@ -981,12 +1015,12 @@ export const SCENES = {
     shanty(g, u);
     bed(g, 360, 880);
     rect(g, '#120c0a', 0, 560, 150, 530);   // the open door
-    act(g, 'carry_person', u, ['rouse', 'work1', 'work2'], { x: 0 });
+    carry(g, u - 0.6, 0, 620, 99);
   },
   // The two men who carried him out from the fire.
   gentlemen(g, u, c) {
     nightFireBg(g, u, 0);
-    const { hip } = act(g, 'carry_person', u, ['rouse', 'work1', 'work2'], { x: 20, distance: 1380, speed: 0.7 });
+    const { hip } = carry(g, u, 20, 1400, 99, 0.7);
     nightFireFg(g, u, 0);
     for (const [x, name, t] of [[hip[0] - 220, 'Uriah Smith', c.smith], [hip[0] + 208, 'E. N. Wheeler', c.wheeler]]) {
       if (t === undefined || u < t) continue;
@@ -1115,7 +1149,22 @@ export const SCENES = {
   },
 
   // Today, on the same land: a nursing home, home care, a children's centre.
-  today(g, u) {
+  today(g, u, c) {
+    if (c.then) {   // 1865: the home for the poor, new
+      vgrad(g, ['#b8c4c8', '#e8e0cc'], 0, 960);
+      rect(g, '#8a5a44', 60, 560, 960, 420); poly(g, '#4a3a34', [[30, 560], [540, 420], [1050, 560]]);
+      for (let y = 590; y < 980; y += 30) rect(g, 'rgba(0,0,0,0.1)', 60, y, 960, 3);
+      for (let i = 0; i < 7; i++) { rect(g, '#e8dcc0', 104 + i * 130, 634, 92, 122); rect(g, '#3a3430', 110 + i * 130, 640, 80, 110); rect(g, '#e8dcc0', 147 + i * 130, 640, 6, 110); }
+      rect(g, '#3a2a20', 470, 820, 140, 160);
+      band(g, '#7a8a4a', 980, 940); band(g, '#b8a888', 1060, 60);
+      pines(g, 6, 980, 990, 120, 180, '#3a5a34', 12);
+      label(g, '1865', land ? X0 + 90 : 90, 330, 84, '#ffd23f', 900); label(g, 'a home for the poor', land ? X0 + 90 : 90, 384, 40, '#3a2a20', 800);
+      // An old man comes up the path on a stick; a woman at the door takes his bundle.
+      const d = Math.min(u * 60, 330), x = 900 - d, p = { ...face(walk(steps(d, 380, 0.3), 16, 0.3), -1), curl: 12, armR: [36, 8, 30] };
+      const j = fig(g, x, GY, 380, p, 'elder'); seg(g, '#4a3220', 7, [j.handR[0], j.handR[1] - 10], [j.handR[0] - 14, GY]);
+      fig(g, 500, GY - 30, 370, talk(u, 6, { ...STAND, yaw: 70 }, 0.4), 'woman');
+      return;
+    }
     vgrad(g, ['#7fb0e0', '#d8e8f0'], 0, 960);
     rect(g, '#d8d4cc', 60, 560, 960, 420); rect(g, '#5a6470', 40, 540, 1000, 30);
     for (let i = 0; i < 7; i++) rect(g, '#7aa8c8', 110 + i * 130, 640, 80, 110);
@@ -1124,11 +1173,11 @@ export const SCENES = {
     pines(g, 6, 980, 990, 120, 180, '#3a6a34', 12);
     const x = 140 + u * 70, ph = steps(u * 70, 410);
     // Wheelchair and the person in it, pushed by a carer.
-    const wx = x + 230;
+    const wx = x + 150;   // near enough that the handles are in the carer's hands
     ell(g, '#2a2a2e', wx, GY - 50, 50, 50); ell(g, '#d8d4cc', wx, GY - 50, 38, 38); ell(g, '#2a2a2e', wx + 90, GY - 18, 18, 18);
     rect(g, '#3a3a40', wx - 20, GY - 120, 120, 12); rect(g, '#3a3a40', wx - 26, GY - 250, 12, 140);
     fig(g, 0, 0, 330, { ...SIT, lean: -4, armR: [40, 8, 50], armL: [36, 8, 50] }, 'elder', { hipAt: [wx + 20, GY - 130] });
-    let p = walk(ph, 12);
+    let p = walk(ph, 16);
     p = hold(p, 'R', [wx - 22, GY - 240], x, GY, 410); p = hold(p, 'L', [wx - 18, GY - 236], x, GY, 410);
     fig(g, x, GY, 410, p, 'carer');
     // A child kicks a ball and runs after it.
@@ -1162,10 +1211,11 @@ export function draw2d(g, name, u, c = {}, W, H) {
 }
 const LANDVIEW = {
   shop: { s: 1.3, cx: 520 }, pump: { s: 1.05, cx: 600 }, writer: { s: 1.35, cx: 510 }, rush: { s: 1.05, cx: 560 }, stoker: { s: 1.3, cx: 560 },
-  worried: { s: 1.15, cx: 620 }, celebrate: { s: 1.05, cx: 560 }, argument: { s: 1.1, cx: 590 }, runout: { s: 1.2, cx: 640 }, gather: { s: 1.0, cx: 700 },
+  worried: { s: 1.15, cx: 620 }, celebrate: { s: 1.05, cx: 560 }, argument: (u, c) => c.focus === 'rouse' ? { s: 1.5, cx: 570, gy: 0.86 } : c.focus === 'dimick' ? { s: 1.5, cx: 1180, gy: 0.86 } : { s: 1.1, cx: 590 }, runout: { s: 1.2, cx: 640 }, gather: { s: 1.0, cx: 700 },
   fog: { s: 1.05, cx: 540 }, candle: { s: 0.95, cx: 540 }, tiers: { s: 1.0, cx: 560 }, blanket: { s: 1.05, cx: 620 }, flee: { s: 0.9, cx: 600 },
   rouserun: { s: 1.05, cx: 600 }, falls: { s: 1.05, cx: 600 }, drag: { s: 1.1, cx: 640 }, stillcoming: { s: 1.0, cx: 740 },
   roll: { s: 1, cx: 960, gy: GY / 1080 },   // laid out on the wide frame itself
+  hotelfront: { s: 0.8, cx: 640 }, carried: { s: 1.15, cx: 540 }, today: { s: 0.95, cx: 560 },
   witness: { s: 1.0, cx: 540 }, alight: { s: 1.0, cx: 540 }, runback: { s: 1.05, cx: 620 }, arcs: { s: 0.95, cx: 540 }, coming: { s: 1.0, cx: 620 },
   spoon: { s: 1.15, cx: 540 }, bury: { s: 1.05, cx: 500 }, barrow: { s: 1.05, cx: 500 }, smother: { s: 1.05, cx: 500 }, flowing: { s: 1.1, cx: 600 },
   overflow: { s: 1.1, cx: 600 }, buckets: { s: 1.05, cx: 660 }, gentlemen: { s: 1.05, cx: 640 }, named: { s: 1.2, cx: 520 },
@@ -1185,7 +1235,7 @@ function carry(g, u, x0, x1, tEnd, speed = 1, who = 'rouse', blanket = null, lif
   fig(g, 0, 0, 380, { ...LIE, yaw: -90, legR: [6, 6, 14], legL: [10, 6, 20], armR: [24, 8, 10], armL: [30, 8, 10] }, who, { hipAt: rh, rot: 90 });
   if (blanket) { g.fillStyle = blanket; g.beginPath(); g.moveTo(shoulders[0] + 24, shoulders[1] - 34); g.lineTo(knees[0] - 30, knees[1] - 40); g.quadraticCurveTo(knees[0] - 20, knees[1] + 60, lerp(knees[0], shoulders[0], 0.5), knees[1] + 44); g.quadraticCurveTo(shoulders[0] + 30, shoulders[1] + 50, shoulders[0] + 24, shoulders[1] - 34); g.fill(); }
   for (const m of men.slice(0, 1)) drawCarrier(...m);
-  return men.map((m) => m[0]);
+  return { hip: rh, men: men.map((m) => m[0]) };
   // Bent to the ground to take him up, and again to set him down; the man ahead faces him for both and turns to walk.
   function drawCarrier(x, who, ph, grip, front) {
     const going = walking && lift >= 1, e = clamp01((GY - grip[1]) / H / 0.5) ** 1.4;   // how far up his hold is: his crouch follows it
