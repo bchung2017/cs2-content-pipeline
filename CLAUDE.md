@@ -77,8 +77,8 @@ Rules set by the operator:
   topic, or to a 2D scene showing what happened there. 2D scenes may follow one another.
 - No void in a 3D shot: every camera ray must end on modelled geometry (terrain, forest, water, banks) or on the sky, never
   on the bare ground plane beyond the set. Carry the terrain and forest further out, or widen the river and its banks,
-  until the frame is covered in both shapes. `node check.cjs [--land]` casts the rays; it fails outdoor sets only and
-  lists the dark backdrops of the diagram sets.
+  until the frame is covered in both shapes. `node check.cjs [--land]` casts the rays. Diagram sets on a dark
+  backdrop (bottle, cutaway, book, lamp, stacks) are exempt: the check lists them and fails outdoor sets only.
 - Contact: whenever a stick figure touches an object, the limb is solved backwards from the contact point on the object
   (`hold()` in `src/rouse_2d.js`), as hand-to-hand contact is between figures. An object never moves beside hands that mime.
   `hold()` reports a hand that cannot get to its object: change the pose or the object until `node check.cjs [--land]` reports nothing.
