@@ -598,7 +598,7 @@ export const SCENES = {
     const rx = 260 + u * 28, ry = 1062 + 3 * Math.sin(u * 2);
     rect(g, '#7a5a34', rx - 40, ry, 520, 28);
     for (let i = 0; i < 4; i++) for (let k = 0; k < 3 - (i % 2); k++) rect(g, ['#b08a5a', '#a07a4a'][(i + k) % 2], rx + 140 + i * 80, ry - 26 - k * 26, 72, 24);
-    const cyc = (u % 3) / 3;
+    const cyc = ((u + 1.2) % 3) / 3;   // the cut opens with the push under way
     const plant = { ...STAND, lean: 4, armR: [130, 10, 20], armL: [110, 10, 30] }, push = { ...STAND, lean: 28, armR: [20, 10, 10], armL: [10, 10, 20] };
     const p = keyed(cyc * 3, [[0, plant], [0.4, plant], [2.0, push], [2.6, plant], [3, plant]], 1.4);
     const j = fig(g, rx + 60, ry, 400, p, 'rouse');
