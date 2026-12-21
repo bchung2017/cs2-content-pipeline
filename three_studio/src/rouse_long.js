@@ -1490,12 +1490,9 @@ export async function buildShot(aspect) {
     [cut('The evening is damp'), TWO, 'fog'],
     [cut('Fifty yards away'), fire, 'boiler'],
     [S[5], section, 'gas'],
-    [S[6], fire, 'acre'],
-    [cut('An acre of ground', 'Two'), fire, 'burnyard'],
-    [cut('a barn, and a great'), fire, 'barn'],
-    [cut('So are the people'), TWO, 'candle', { from: cut('So are the people') }],
-    [cut('Dimick is a hundred yards'), fire, 'edge'],
-    [cut('He compares them'), TWO, 'candle', { from: cut('So are the people') }],
+    [S[6], TWO, 'witness'],
+    [cut('So are the people'), TWO, 'alight'],
+    [cut('Dimick is a hundred yards'), TWO, 'runback'],
     [cut('One man has been watching'), fire, 'tiers'],
     [cut('He runs along the tops'), TWO, 'tiers', { run: at('He runs along the tops') + 0.25, fall: at('He falls into the gap') + 0.2 }],
     [line('One man has been watching').end + 0.2, fire, 'edge'],
@@ -1508,9 +1505,8 @@ export async function buildShot(aspect) {
     [cut('He falls. He pushes'), TWO, 'falls', fallCue],
     [cut('Two men go in'), fire, 'burning'],
     [cut('Two men go in', 'In'), TWO, 'drag'],
-    [cut('Behind them the well'), fire, 'column'],
-    [cut('Burning drops fly'), TWO, 'stillcoming', { flash: cut('Burning drops fly') - 6 }],
-    [cut('Dimick says the roar'), fire, 'burning'],
+    [cut('Behind them the well'), TWO, 'arcs'],
+    [cut('Dimick says the roar'), TWO, 'witness', { out: 1 }],
     [S[7], TWO, 'roll', { count: S[7] + 0.2 }],
     [cut('Some die in the fire'), fire, 'burning'],
     [cut('A history of the oil region'), book, 'cover'],
@@ -1520,7 +1516,7 @@ export async function buildShot(aspect) {
     [cut('G. W. Bentley', 'James'), map, 'east'],
     [cut('A man written down'), TWO, 'roll', rollCue],
     [cut('Eight or ten more'), hotel, 'chairs'],
-    [cut('And he is sure of one'), TWO, 'stillcoming', { flash: at('Ten minutes later') - 0.4, track: 1e9 }],
+    [cut('And he is sure of one'), TWO, 'coming', { flash: at('Ten minutes later') - 0.4 }],
     [cut('One name on the list'), shanty, 'carried'],
     [cut('He lives five hours'), TWO, 'spoon'],
     [cut('Most of what he owns'), will, 'wide'],
@@ -1560,7 +1556,6 @@ export async function buildShot(aspect) {
     const bad = [];
     CUTS.forEach(([t, set], i) => {
       if (i > 0 && !(t > CUTS[i - 1][0])) bad.push(`cut ${i} out of order at ${t.toFixed(1)}`);
-      if (i > 0 && set.is2d && CUTS[i - 1][1].is2d) bad.push(`two 2D shots in a row at ${t.toFixed(1)}`);
       if (i === 0 || set !== CUTS[i - 1][1]) runStart = t;
       if (!set.is2d && end(i) - runStart > 15.05) bad.push(`one environment for ${(end(i) - runStart).toFixed(1)} s from ${runStart.toFixed(1)}`);
     });
@@ -1631,7 +1626,7 @@ export async function buildShot(aspect) {
       let i = SHOTS.length - 1;
       while (i > 0 && SHOTS[i][0] > T) i--;
       const [, set, key, times, v, start, end, drone] = SHOTS[i];
-      CUR = set.is2d ? { name: key, start, cues: times } : null;
+      CUR = set.is2d ? { name: key, start, end, cues: times } : null;
       if (set.camera.fov !== FOV && set.camera.isPerspectiveCamera) { set.camera.fov = FOV; set.camera.updateProjectionMatrix(); }
       LAST = null;
       if (LAND && set.camera.isPerspectiveCamera) widen(set.camera, ASPECT, ...((typeof set.crop === 'function' ? set.crop(key) : set.crop) || []));
@@ -1656,6 +1651,7 @@ export async function buildShot(aspect) {
         g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
         const rel = (t) => Array.isArray(t) ? t.map(rel) : t - CUR.start;
         const cues = CUR.cues ? Object.fromEntries(Object.entries(CUR.cues).map(([k, t]) => [k, k === 'zoom' ? t : rel(t)])) : {};
+        cues.dur = CUR.end - CUR.start;
         draw2d(g, CUR.name, T - CUR.start, cues, W, H);
       }
       // Cards and counters are laid out on the portrait frame; in landscape that frame sits in the middle, scaled to the band.

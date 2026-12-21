@@ -67,14 +67,22 @@ The 15 s film (`src/film.js`, sample in `three_studio/samples/`) is published an
 Rules set by the operator:
 
 - Merge to main after every commit (deploy skill, `DEPLOY_VERIFY=".venv/bin/python -m pytest -q"`, never pipe its output).
-- Infographic style: machines, cross-sections, counts, charts, maps, objects. 3D renders objects, graphs, displays,
-  machines, geography, environment and goods. No humanoid models in 3D for now, moving or still, and no organic motion
+- 2D stick-figure scenes are the main medium. 3D is used rarely, only where a render relays information: geography,
+  cutaways, machines, counts, charts, maps (the 15 s film's derrick against the hills is the model). No humanoid models in 3D for now, moving or still, and no organic motion
   in 3D (animated figures were cut for clipping; costumed characters got `src/drama.js` rejected; the posed white figure
   at the lamp read as a mannequin and was cut). `statues()` in `src/long_kit.js` still stands in other sets of
   `rouse_long.js`: add none. People and human motion go in 2D interactions (`src/rouse_2d.js`, figures from
   `src/stick2d.js`): full-frame clips of characters talking and acting out the narration.
-- One 3D environment at most 15 s at a stretch; then cut to another environment that fits the topic, or else to a 2D
-  interaction showing what happened there. Mix them: never two 2D interactions in a row (`rouse_long.js` checks both).
+- One 3D environment at most 15 s at a stretch (`rouse_long.js` checks it); then cut to another environment that fits the
+  topic, or to a 2D scene showing what happened there. 2D scenes may follow one another.
+- No void in a 3D shot: every camera ray must end on modelled geometry (terrain, forest, water, banks) or on the sky, never
+  on the bare ground plane beyond the set. Carry the terrain and forest further out, or widen the river and its banks,
+  until the frame is covered in both shapes.
+- Contact: whenever a stick figure touches an object, the limb is solved backwards from the contact point on the object
+  (`hold()` in `src/rouse_2d.js`), as hand-to-hand contact is between figures. An object never moves beside hands that mime.
+  `hold()` reports a hand that cannot get to its object: change the pose or the object until nothing is reported.
+  stickbook's `roll_barrel` and `carry_person` stop short of their objects; they are posed here (`pushBarrel()`, `carry()`)
+  until that is fixed in stickbook.
 - 2D figures and their actions come from stickbook (`three_studio/stickbook`, a git submodule of `bchung2017/stickbook`; run
   `git submodule update --init` before rendering). A scene plays an approved action from its dictionary wherever one exists
   (`act()` in `src/rouse_2d.js`) and only paints the place around it. Actions are added, changed and reviewed in stickbook,
