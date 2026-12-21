@@ -74,6 +74,10 @@ Rules set by the operator:
   `src/stick2d.js`): full-frame clips of characters talking and acting out the narration.
 - One 3D environment at most 15 s at a stretch; then cut to another environment that fits the topic, or else to a 2D
   interaction showing what happened there. Mix them: never two 2D interactions in a row (`rouse_long.js` checks both).
+- 2D figures and their actions come from stickbook (`three_studio/stickbook`, a git submodule of `bchung2017/stickbook`; run
+  `git submodule update --init` before rendering). A scene plays an approved action from its dictionary wherever one exists
+  (`act()` in `src/rouse_2d.js`) and only paints the place around it. Actions are added, changed and reviewed in stickbook,
+  not here; motion with no entry yet (running, walking, sitting) is posed from stickbook's kit.
 - Derricks are always the derrick model (`derrick()` in `src/rouse_fire.js`), never cone stand-ins; it is heavier, so
   draw fewer of them rather than substitute.
 - 3D camera: the sweeping low wide-angle drone move (`DRONE` in `src/rouse_long.js`) only now and then (every fourth

@@ -1,83 +1,15 @@
-// Flat 2D scenes for the long Rouse film: the people. Stick figures (stick2d.js) with clothes, in simple painted
-// rooms and landscapes, acting out what the narration says. Each scene is a pure function of its own clock u (seconds
-// into the shot) and draws the whole frame; captions and cards go on top. Frame is 1080 x 1920; subjects stay above the
-// caption line at 68% (y 1306).
-import { stick, reach } from './stick2d.js';
-
-const clamp01 = (x) => Math.min(1, Math.max(0, x));
-const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
-const lerp = (a, b, k) => a + (b - a) * k;
-const TAU = Math.PI * 2;
-const GY = 1090;   // ground line
-
-// ---- Poses. yaw 90 faces right, -90 faces left; limbs [flex, out, bend] in degrees (stick2d.js).
-const STAND = { yaw: 90, lean: 2, legR: [2, 6, 2], legL: [-2, 6, 2], armR: [4, 10, 8], armL: [-4, 10, 8] };
-const SIT = { yaw: 90, lean: 4, legR: [86, 6, 86], legL: [82, 6, 82], armR: [30, 8, 50], armL: [24, 8, 50] };
-const LIE = { yaw: 90, lean: 0, legR: [0, 4, 0], legL: [0, 4, 0], armR: [8, 6, 6], armL: [-4, 6, 6] };
-function mix(a, b, k) {
-  const o = {};
-  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const x = a[key] ?? b[key], y = b[key] ?? a[key];
-    o[key] = Array.isArray(x) ? x.map((v, i) => lerp(v, y[i] ?? v, k)) : typeof x === 'number' ? lerp(x, y, k) : (k < 0.5 ? x : y);
-  }
-  return o;
-}
-// Key poses [time, pose]: held, then a quick eased move to the next (snappy, like hand-keyed animation).
-function keyed(u, keys, move = 0.35) {
-  if (u <= keys[0][0]) return keys[0][1];
-  for (let i = 0; i < keys.length - 1; i++) {
-    const [t0, a] = keys[i], [t1, b] = keys[i + 1];
-    if (u < t1) return mix(a, b, smooth((u - (t1 - Math.min(move, t1 - t0))) / Math.min(move, t1 - t0)));
-  }
-  return keys[keys.length - 1][1];
-}
-const face = (p, dir) => ({ ...p, yaw: dir > 0 ? Math.abs(p.yaw ?? 90) : -Math.abs(p.yaw ?? 90) });
-// ---- Gaits. The feet are placed first and the legs solved to reach them, so a planted foot stays where it is on the
-// ground while the body passes over it: no sliding. A gait covers `stride` body heights per cycle, so whoever moves a
-// figure takes its phase from the distance covered: phase = steps(distance, H, stride).
-const WALK = 0.62, RUN = 1.45;
-const steps = (dist, H, stride = WALK) => dist / (stride * H);
-const frac = (x) => x - Math.floor(x);
-const RUN_V = 880;                                           // px/s for a 420 px runner: three footfalls a second
-const ramp = (t, a = 0.5) => t <= 0 ? 0 : t < a ? t * t / (2 * a) : t - a / 2;   // time spent at full speed, easing in over a
-const coast = (t, a = 0.16) => t <= 0 ? 0 : a * (1 - Math.exp(-t / a));         // the same for something stopping
-const hermite = (k, p0, p1, m0, m1) => (2 * k ** 3 - 3 * k * k + 1) * p0 + (k ** 3 - 2 * k * k + k) * m0 + (-2 * k ** 3 + 3 * k * k) * p1 + (k ** 3 - k * k) * m1;
-// A leg whose foot is fx ahead of the hip and fy below it (body heights): [flex, out, bend].
-function legTo(fx, fy) {
-  const l = 0.24, d = Math.min(2 * l - 0.001, Math.max(0.05, Math.hypot(fx, fy)));
-  const bend = 180 - Math.acos(1 - (d * d) / (2 * l * l)) * 180 / Math.PI;
-  return [Math.atan2(fx, fy) * 180 / Math.PI + bend / 2, 6, bend];
-}
-// One foot through a cycle: on the ground for the first `stance` of it, moving back under the hip from `ahead` to
-// `behind` at the body's own speed, then lifted and swung forward so that it lands already moving with the ground.
-function footAt(ph, stride, stance, ahead, behind, lift, skew = 1) {
-  if (ph < stance) return [lerp(ahead, behind, ph / stance), 0];
-  const k = (ph - stance) / (1 - stance), m = -stride * (1 - stance);
-  return [hermite(k, behind, ahead, m, m), lift * Math.sin(Math.PI * k ** skew) ** 2];
-}
-function walk(ph, lean = 4, stride = WALK) {
-  const reachX = 0.3 * stride, hip = Math.min(0.455, Math.sqrt(0.476 ** 2 - reachX ** 2)) - 0.006 * (1 - Math.cos(4 * Math.PI * ph));
-  const R = footAt(frac(ph), stride, 0.6, reachX, -reachX, 0.05), L = footAt(frac(ph + 0.5), stride, 0.6, reachX, -reachX, 0.05);
-  const sw = 22 * Math.cos(TAU * (ph + 0.08));
-  return { yaw: 90, lean, legR: legTo(R[0], hip - R[1]), legL: legTo(L[0], hip - L[1]), armR: [-sw, 8, 18], armL: [sw, 8, 18] };
-}
-function run(ph, stride = RUN) {
-  const st = 0.27, q = frac(2 * ph), ahead = 0.4 * st * stride, behind = -0.6 * st * stride;
-  const hip = q < 2 * st ? 0.415 - 0.012 * Math.sin(Math.PI * q / (2 * st)) : 0.415 + 0.03 * Math.sin(Math.PI * (q - 2 * st) / (1 - 2 * st));
-  const R = footAt(frac(ph), stride, st, ahead, behind, 0.2, 0.85), L = footAt(frac(ph + 0.5), stride, st, ahead, behind, 0.2, 0.85);
-  const sw = 44 * Math.cos(TAU * (ph + 0.06));
-  return { yaw: 84, lean: 16, legR: legTo(R[0], hip - R[1]), legL: legTo(L[0], hip - L[1]), armR: [6 - sw, 12, 92 - 0.2 * sw], armL: [6 + sw, 10, 92 + 0.2 * sw], air: Math.min(R[1], L[1]) };
-}
-// Talking on the spot: the hands come up and go down, the body shifts a little. seed varies one talker from another.
-function talk(u, seed = 0, base = STAND, amount = 1) {
-  const n = (a, b) => 0.5 + 0.5 * Math.sin(u * a + seed * 3.1) * Math.sin(u * b + seed * 1.7);
-  return { ...base, lean: (base.lean || 0) + 4 * amount * (n(1.3, 0.7) - 0.5), curl: 6 * amount * (n(2.1, 0.9) - 0.5),
-    armR: [lerp(base.armR[0], 55, amount * n(2.3, 0.8)), base.armR[1], lerp(base.armR[2], 85, amount * n(1.9, 1.1))],
-    armL: [lerp(base.armL[0], 25, amount * n(1.5, 0.6) * 0.7), base.armL[1], lerp(base.armL[2], 60, amount * n(1.2, 0.5))] };
-}
-// Hip height above the ground for a pose standing on its lowest foot, so a figure can move between standing and
-// sitting or lying with one anchor (the hip).
-const hipUp = (pose, H) => { const m = stick(null, 0, 0, H, pose, '#000', { measure: true, hipAt: [0, 0] }); return Math.max(m.footR[1], m.footL[1]); };
+// Flat 2D scenes for the long Rouse film: the people. Stick figures with clothes, in simple painted rooms and
+// landscapes, acting out what the narration says. Each scene is a pure function of its own clock u (seconds into the
+// shot) and draws the whole frame; captions and cards go on top. Frame is 1080 x 1920; subjects stay above the caption
+// line at 68% (y 1306).
+// The figure, the motion kit and every action that has an entry in the dictionary come from stickbook (the submodule
+// at three_studio/stickbook): a scene places an action with act() and paints the place around it. Motion that has no
+// entry there yet (running, walking, sitting, wading) is still posed here from the same kit.
+import { stick, reach, clamp01, smooth, lerp, TAU, STAND, SIT, LIE, mix, keyed, face, WALK, RUN, RUN_V, steps, frac, ramp, coast, legTo,
+  footAt, walk, run, talk, hipUp, fig as figure, rect, ell, poly, seg, rollBarrel, table, chair, tool, wield, crouch, drawShovel, DIG, digAt,
+  arc } from '../stickbook/src/kit.js';
+import { play, GY } from '../stickbook/src/play.js';
+import { ACTIONS } from '../stickbook/actions/index.js';
 
 // ---- People. The same coat and colours every time a person appears. Nothing is known of what they looked like.
 const LOOK = {
@@ -102,15 +34,16 @@ const LOOK = {
   burnt: { skin: '#8a5a44', hair: '#1a1210', coat: '#241812', trousers: '#241812', shoes: '#120c0a' },
   shade: { skin: '#4a4650', hair: '#4a4650', coat: '#4a4650', trousers: '#4a4650', shoes: '#4a4650' },
 };
-const fig = (g, x, y, H, pose, who, opts) => stick(g, x, y, H, pose, '#f2efe8', { look: LOOK[who], ...opts });
+const fig = (g, x, y, H, pose, who, opts) => figure(g, x, y, H, pose, LOOK[who], opts);
+// A stickbook action, placed: t seconds into it, anchor at (x, y), main figure H tall, dressed as `who` (one name per actor).
+const act = (g, name, t, who, at = {}) => play(g, ACTIONS[name], t, { ...at, looks: [].concat(who).map((w) => LOOK[w]) });
+// A man shovelling at (x, y), facing dir, throwing to the screen point `to`: shovel_dig, with `to` put into its own coordinates.
+const shovel = (g, t, who, x, y, H, dir, load, to) => act(g, 'shovel_dig', t, who,
+  { x, y, H, mirror: dir < 0, load, to: [290 + (to[0] - x) / (dir * H / 420), GY + (to[1] - y) / (H / 420)] });
 const at = (who, H, hip) => (g, pose, extra = {}) => fig(g, 0, 0, H, pose, who, { hipAt: hip, ...extra });
 
 // ---- Painting.
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
-const rect = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-const ell = (g, c, x, y, rx, ry) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill(); };
-const poly = (g, c, pts) => { g.fillStyle = c; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.fill(); };
-const seg = (g, c, w, a, b) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
 function vgrad(g, stops, y0, y1, x = 0, w = 1080) {
   const gr = g.createLinearGradient(0, y0, 0, y1);
   stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c));
@@ -151,19 +84,6 @@ function barrelHead(g, x, y, r, col = '#8a5a2c') {   // lying on its side, seen 
   ell(g, '#2a2420', x, y - r, r, r); ell(g, col, x, y - r, r * 0.86, r * 0.86);
   for (const k of [-0.45, 0, 0.45]) { const w = Math.sqrt(1 - k * k) * r * 0.84; rect(g, 'rgba(40,24,12,0.45)', x - w, y - r + k * r - 2, 2 * w, 4); }
 }
-function rollBarrel(g, x, y, r, a, col = '#8a5a2c') {   // on its side, seen end-on: a disc with hoops, turned by a
-  ell(g, col, x, y - r, r, r); ell(g, '#2a2420', x, y - r, r * 0.82, r * 0.82); ell(g, col, x, y - r, r * 0.7, r * 0.7);
-  for (let k = 0; k < 3; k++) { const b = a + (k * TAU) / 3; seg(g, '#5a3a1c', 5, [x, y - r], [x + Math.cos(b) * r * 0.66, y - r + Math.sin(b) * r * 0.66]); }
-}
-function table(g, x, y, w, col = '#4a2e1c', legH = 160) {
-  rect(g, col, x - w / 2, y, w, 18);
-  for (const dx of [-w / 2 + 14, w / 2 - 30]) rect(g, col, x + dx, y + 18, 16, legH);
-}
-function chair(g, x, floor, dir, col = '#5a3a22') {   // seat at floor - 100, back on the side away from dir
-  rect(g, col, x - 44, floor - 104, 88, 12);
-  rect(g, col, x - 40, floor - 92, 10, 92); rect(g, col, x + 30, floor - 92, 10, 92);
-  rect(g, col, x - dir * 44 - 5, floor - 230, 10, 130);
-}
 function room(g, wall, floor, seams = 0) {
   rect(g, wall, 0, 0, 1080, GY); rect(g, floor, 0, GY, 1080, 830);
   if (seams) for (let x = 20; x < 1080; x += seams) rect(g, 'rgba(0,0,0,0.12)', x, 0, 4, GY);
@@ -178,59 +98,6 @@ function oilLamp(g, x, y, u) {   // standing on a surface at y
   rect(g, '#b8862e', x - 16, y - 50, 32, 50); rect(g, 'rgba(255,240,200,0.5)', x - 12, y - 110, 24, 60);
   ell(g, '#fff2b0', x, y - 74, 6, 12 + Math.sin(u * 11));
   glowAt(g, x, y - 74, 260, '255,190,90', 0.32);
-}
-// Draw a tool held in two hands: a line from the back hand through the front hand, extending past it.
-function tool(g, a, b, len, col = '#6a4a2a', w = 9) {
-  const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, tip = [b[0] + (dx / d) * len, b[1] + (dy / d) * len];
-  seg(g, col, w, [a[0] - (dx / d) * 30, a[1] - (dy / d) * 30], tip);
-  return { tip, dir: [dx / d, dy / d] };
-}
-// A long tool is moved as a thing in the world (where its working end is and which way it points) and the hands are
-// then put on it, so it does what it is for: a shovel goes into the pile blade first. Feet at (x, y), figure H tall
-// facing dir; tip = [forward, up] from the feet in body heights; ang = degrees the tool points below the horizontal.
-// Returns the pose with both hands on the handle, and the tool's ends on screen.
-function wield(body, x, y, H, dir, tip, ang, len, grips = [0.06, 0.5]) {
-  const a = ang * Math.PI / 180, d = [dir * Math.cos(a), Math.sin(a)], end = [x + dir * tip[0] * H, y - tip[1] * H];
-  const at = (k) => [end[0] - d[0] * len * H * (1 - k), end[1] - d[1] * len * H * (1 - k)];
-  let p = face(body, dir);
-  p = reach(p, 'R', at(grips[0]), x, y, H); p = reach(p, 'L', at(grips[1]), x, y, H);
-  return { pose: p, butt: at(0), tip: end, d, grips: [at(grips[0]), at(grips[1])] };
-}
-// A body crouched over its work: hip `hip` body heights off the ground, feet apart.
-const crouch = (lean, hip, curl = 0) => ({ ...STAND, lean, curl, legR: legTo(0.13, hip), legL: legTo(-0.15, hip) });
-// The shovel itself, seen from the side: the blade a thin scoop past the end of the handle, with or without a load.
-function drawShovel(g, w, H, load = null) {
-  const up = [w.d[1] * Math.sign(w.d[0] || 1), -w.d[0] * Math.sign(w.d[0] || 1)], L = 0.13 * H, t = 0.02 * H;
-  const P = (along, off) => [w.tip[0] + w.d[0] * along + up[0] * off, w.tip[1] + w.d[1] * along + up[1] * off];
-  seg(g, '#6a4a2a', 0.022 * H, w.butt, w.tip);
-  if (load) { g.fillStyle = load; g.beginPath(); const c = P(L * 0.5, t); g.ellipse(c[0], c[1], L * 0.5, L * 0.3, Math.atan2(w.d[1], w.d[0]), 0, TAU); g.fill(); }
-  poly(g, '#3a3a40', [P(-0.01 * H, t), P(L, t * 0.4), P(L, -t), P(-0.01 * H, -t)]);
-  return P(L * 0.5, t);
-}
-// One shovelful, t seconds into a 2.4 s cycle: ready, push the blade forward into the pile, lever it up loaded, lift,
-// throw. `toss` is where the throw ends, [forward, up, angle].
-const DIG = 2.4;
-function digAt(t, toss = [0.6, 0.42, -8, 42, 20]) {
-  const c = ((t % DIG) + DIG) % DIG;
-  const K = (tip, ang, lean, hip, curl) => ({ tip, ang, lean, hip, curl });
-  const ready = K([0.24, 0.3], 36, 26, 0.46, 0);
-  const s = keyed(c, [[0, ready], [0.5, K([0.44, 0.13], 24, 46, 0.36, 20)], [1.0, K([0.44, 0.24], 12, 30, 0.36, 20)], [1.45, K([0.36, 0.5], 0, 18, 0.46, 0)],
-    [1.75, K([toss[0], toss[1]], toss[2], toss[3], 0.46, toss[4])], [DIG, ready]], 0.3);
-  return { ...s, c, loaded: c > 0.8 && c < 1.7, thrown: c - 1.68 };
-}
-// A man shovelling: digs at his feet in front of him and throws to `to` (screen point). Returns the blade position.
-function digger(g, x, y, H, dir, who, t, load, to, toss) {
-  const s = digAt(t, toss), w = wield(crouch(s.lean, s.hip, s.curl), x, y, H, dir, s.tip, s.ang, 0.55, [0.1, 0.6]);
-  fig(g, x, y, H, w.pose, who);
-  const blade = drawShovel(g, w, H, s.loaded ? load : null);
-  for (let k = 0; k < 6; k++) { const q = arc(s.thrown, k * 0.02, 0.4, blade, [to[0] + (k - 2.5) * 0.03 * H, to[1]], 0.1 * H); if (q) ell(g, load, q[0], q[1], 0.022 * H, 0.018 * H); }
-  return blade;
-}
-// Something thrown: a parabola from a to b over [t0, t0 + d], in screen space; returns null before and after.
-function arc(u, t0, d, a, b, h) {
-  const k = (u - t0) / d;
-  if (k < 0 || k > 1) return null;
-  return [lerp(a[0], b[0], k), lerp(a[1], b[1], k) - h * 4 * k * (1 - k)];
 }
 
 // ---- Settings shared by several scenes.
@@ -413,16 +280,11 @@ export const SCENES = {
     dayBg(g);
     derrick(g, 250, 1060, 700, '#5a4026', 12);
     rect(g, '#5d4329', 0, 1040, 140, 60);
-    const a = 0.32 * Math.sin(TAU * 0.75 * u), piv = [600, 900], end = [piv[0] + 240 * Math.cos(a), piv[1] - 240 * Math.sin(a)];
-    rect(g, '#33261a', 585, 900, 30, 190);
     rect(g, '#4a3420', 470, 1010, 120, 80); ell(g, '#1a120a', 530, 1012, 56, 10);
     seg(g, '#33261a', 12, [588, 1000], [580, 1000]);
     if (Math.cos(TAU * 0.75 * u) < 0) seg(g, '#1a120a', 8, [584, 1000], [560, 1010]);
-    let p = { ...STAND, yaw: -90, lean: 18 - 30 * Math.sin(a) };
-    p = reach(p, 'R', end, 900, GY, 420); p = reach(p, 'L', [end[0] - 30, end[1] + 6], 900, GY, 420);
-    fig(g, 900, GY, 420, p, 'work1');
-    seg(g, '#5a4026', 14, piv, end);
-    fig(g, 320, GY, 400, talk(u, 2, STAND, 0.6), 'work2');
+    act(g, 'pump_lever', u, 'work1', { x: 900 });
+    act(g, 'talk', u, 'work2', { x: 320, H: 400, seed: 2, amount: 0.6 });
   },
 
   // The writer who checked the arithmetic: works it out, stops, shrugs at the total.
@@ -452,23 +314,7 @@ export const SCENES = {
       seg(g, '#6a4a2a', H * 0.03, [j.handR[0] - 0.05 * H, j.handR[1] - 0.25 * H], [j.handR[0] + 0.12 * H, j.handR[1] + 0.3 * H]);
       rect(g, '#3a3a40', j.handR[0] + 0.1 * H, j.handR[1] + 0.28 * H, 0.08 * H, 0.06 * H);
     }
-    // The man with the maul, driving a stake: every blow lands on it and sends it further in.
-    const H = 420, X = 640, T = 1.4, n = Math.floor(u / T), c = u - n * T, len = 0.42;
-    const sunk = (k) => Math.max(0.1, 0.34 - 0.04 * k), top = c < 0.86 ? sunk(n) : lerp(sunk(n), sunk(n + 1), smooth((c - 0.86) / 0.05));
-    const hit = { butt: [0.1, top + 0.37], ang: 40, lean: 30, hip: 0.44 }, high = { butt: [-0.02, 0.9], ang: -104, lean: -6, hip: 0.465 };
-    const k = c < 0.55 ? smooth(c / 0.55) : c < 0.72 ? 1 : c < 0.86 ? 1 - ((c - 0.72) / 0.14) ** 2 : 0;
-    const m = mix(hit, high, k), ar = m.ang * Math.PI / 180, head = [m.butt[0] + len * Math.cos(ar), m.butt[1] - len * Math.sin(ar)];
-    rect(g, '#8a6a40', X + 0.42 * H - 11, GY - top * H, 22, top * H + 6); rect(g, '#6a4e2c', X + 0.42 * H - 13, GY - top * H, 26, 8);
-    ell(g, '#5a4a2a', X + 0.42 * H, GY + 4, 46, 9);
-    const w = wield(crouch(m.lean, m.hip), X, GY, H, 1, head, m.ang, len, [0.04, 0.36]);
-    fig(g, X, GY, H, w.pose, 'work1');
-    seg(g, '#6a4a2a', 10, w.butt, w.tip);
-    g.save(); g.translate(w.tip[0], w.tip[1]); g.rotate(ar); rect(g, '#2a2a2e', -20, -34, 40, 68); g.restore();
-    if (c > 0.86 && c < 1.06) {   // the blow: chips and dust off the top of the stake
-      const q = (c - 0.86) / 0.2, sx = X + 0.42 * H, sy = GY - top * H;
-      for (let i = 0; i < 7; i++) { const a2 = -Math.PI * (0.08 + 0.84 * i / 6), r0 = 26 + 60 * q, r1 = r0 + 26 * (1 - q); seg(g, `rgba(255,240,200,${1 - q})`, 5, [sx + Math.cos(a2) * r0, sy + Math.sin(a2) * r0 * 0.7], [sx + Math.cos(a2) * r1, sy + Math.sin(a2) * r1 * 0.7]); }
-      ell(g, `rgba(150,130,90,${0.5 * (1 - q)})`, sx, GY, 50 + 50 * q, 14 + 10 * q);
-    }
+    act(g, 'swing_maul', u, 'work1', { x: 640 });   // driving a stake: every blow lands on it and sends it further in
   },
 
   // A boiler: the fire under it is kept fed with coal.
@@ -480,8 +326,7 @@ export const SCENES = {
     // The engine's flywheel turning beside it.
     const a = u * 2.2; ell(g, '#2a2a2e', 220, 620, 150, 150); ell(g, '#3a2c24', 220, 620, 124, 124);
     for (let k = 0; k < 6; k++) seg(g, '#2a2a2e', 14, [220, 620], [220 + 130 * Math.cos(a + (k * TAU) / 6), 620 + 130 * Math.sin(a + (k * TAU) / 6)]);
-    poly(g, '#141010', [[370, 1094], [430, 1040], [500, 1020], [560, 1046], [600, 1094]]);   // the coal heap
-    digger(g, 290, GY, 420, 1, 'work4', u, '#141010', [660, 1000]);
+    act(g, 'shovel_dig', u, 'work4', { x: 290 });   // coal from the heap into the firebox
   },
 
   // 1860: a few small wells flowed on their own. Nobody was worried.
@@ -494,10 +339,12 @@ export const SCENES = {
     for (let k = 0; k < 4; k++) { const q = arc((u + k * 0.4) % 1.6, 0, 1.6, [250, 990], [250 + (k - 1.5) * 50, 1060], 40); if (q) ell(g, '#1a120a', q[0], q[1], 6, 6); }
     barrel(g, 860, GY, 50);
     const laugh = u > 2.6 && u < 4.4;
-    let a = talk(u, 1, { ...STAND, yaw: -80 }, 0.8);
-    if (u < 2.4) a = { ...a, armR: [100, 10, 10] };
-    if (laugh) a = { ...a, lean: -12 + 4 * Math.sin(u * 14), armR: [30, 30, 110], armL: [30, 30, 110] };
-    fig(g, 560, GY, 410, a, 'work3');
+    if (u < 2.4) act(g, 'point', u, 'work3', { x: 560 });
+    else {
+      let a = talk(u, 1, { ...STAND, yaw: -80 }, 0.8);
+      if (laugh) a = { ...a, lean: -12 + 4 * Math.sin(u * 14), armR: [30, 30, 110], armL: [30, 30, 110] };
+      fig(g, 560, GY, 410, a, 'work3');
+    }
     let b = { ...STAND, yaw: -90, lean: -6, legR: [-10, 6, 4], legL: [14, 6, 4], armR: [20, 20, 110], armL: [20, 20, 110] };
     if (u > 4.6 && u < 5.6) b = { ...b, armR: [40, 40, 120], armL: [40, 40, 120], curl: 10 };
     fig(g, 760, GY, 400, b, 'gent2');
@@ -590,11 +437,7 @@ export const SCENES = {
     // Men are running for barrels.
     for (const [t0, H, who] of [[4.6, 420, 'work2'], [5.6, 400, 'work4']]) {
       const tt = u - t0; if (tt < 0) continue;
-      const x = -120 + tt * 260, bx = x + 0.42 * H, r = 0.12 * H;
-      rollBarrel(g, bx, GY + 6, r, tt * 260 / r);
-      let p = { ...walk(steps(tt * 260, H), 34), armR: [80, 8, 10], armL: [74, 8, 10] };
-      p = reach(p, 'R', [bx - r * 0.5, GY - r * 1.7], x, GY, H); p = reach(p, 'L', [bx - r * 0.7, GY - r * 1.4], x, GY, H);
-      fig(g, x, GY, H, p, who);
+      act(g, 'roll_barrel', tt, who, { x: -120, H });
     }
   },
 
@@ -649,53 +492,33 @@ export const SCENES = {
     const d1 = RUN_V * g1, d2 = RUN_V * ramp(again - go, 0.4);
     const dist = Math.min(u, g1) * RUN_V + RUN_V * coast(u - g1) + RUN_V * ramp(Math.min(u, again) - go, 0.4) + RUN_V * coast(u - again);
     nightFireBg(g, u, dist, 330, 9000);
-    const ground = GY + 4, lie = { ...LIE, yaw: 90, armR: [160, 10, 30], armL: [150, 10, 40], legR: [4, 6, 10], legL: [-6, 6, 20] };
-    const gait = (d) => run(steps(d, H, RUN)), hipOf = (p) => GY - (p.air || 0) * H - hipUp(p, H), hipLie = ground - 0.07 * H;
-    let pose, hip, rot;
-    const fallAt = (t0, d0) => { const k = smooth((u - t0) / 0.45), from = gait(d0); pose = mix(from, lie, k); hip = [x0 + 60 * k, lerp(hipOf(from), hipLie, k)]; rot = 86 * k; };
-    if (u < g1) { pose = gait(dist); hip = [x0, hipOf(pose)]; rot = 0; }
-    else if (u < up) { fallAt(g1, d1); if (u > g1 + 1.0 && u < up - 0.4) pose = { ...pose, curl: 10 + 6 * Math.sin(u * 5), armR: [120, 30, 80], armL: [120, 30, 80] }; }
-    else if (u < up + 0.5) {
-      const k = smooth((u - up) / 0.5), kneel = { ...STAND, lean: 30, legR: [70, 6, 120], legL: [10, 6, 80], armR: [60, 10, 20], armL: [40, 10, 30] };
-      const to = gait(dist - d1 - RUN_V * 0.16);
-      pose = k < 0.5 ? mix(lie, kneel, k * 2) : mix(kneel, to, k * 2 - 1);
-      hip = [x0 + 60 * (1 - k), lerp(hipLie, hipOf(to), k)]; rot = 86 * (1 - k);
-    } else if (u < again) { pose = gait(dist - d1 - RUN_V * 0.16); hip = [x0, hipOf(pose)]; rot = 0; }
-    else fallAt(again, d2);
+    const gait = (d) => run(steps(d, H, RUN)), running = (d) => { const p = gait(d); fig(g, 0, 0, H, p, 'rouse', { hipAt: [x0, GY - (p.air || 0) * H - hipUp(p, H)] }); };
     if (u > g1 + 0.35 && u < up + 0.2) ell(g, '#0c0605', x0 + 220, GY + 6, 120, 12);
-    fig(g, 0, 0, H, pose, 'rouse', { hipAt: hip, rot });
+    if (u < g1) running(dist);
+    else if (u < up) act(g, 'fall', u - g1, 'rouse', { x: x0, from: gait(d1), struggle: u < up - 0.4 });
+    else if (u < up + 0.5) act(g, 'get_up', u - up, 'rouse', { x: x0, to: gait(dist - d1 - RUN_V * 0.16) });
+    else if (u < again) running(dist - d1 - RUN_V * 0.16);
+    else act(g, 'fall', u - again, 'rouse', { x: x0, from: gait(d2) });
     nightFireFg(g, u, dist, 9000);
   },
 
   // Two men go in after him and drag him out by the arms.
   drag(g, u) {
-    nightFireBg(g, u, 90 * Math.max(0, u - 1.6), 1150, 9600);
-    const H = 420, pull = Math.max(0, u - 1.6) * 90;
-    const rp = { ...LIE, yaw: 90, armR: [172, 8, 0], armL: [168, 8, 0], legR: [2, 6, 8], legL: [-4, 6, 16] };
-    const rot = 86 - 14 * smooth((u - 1.6) / 0.6);
-    const R = fig(g, 0, 0, H, rp, 'rouse', { hipAt: [190 + pull, GY - 0.07 * H - 30 * smooth((u - 1.6) / 0.6)], rot, measure: true });
-    for (const [k, who, H2, dx, ph] of [[1, 'work2', 400, 70, 0.3], [0, 'work1', 420, 20, 0]]) {
-      const arrive = smooth(u / 1.3), x = lerp(1300, R.handR[0] + 100 + dx, arrive);
-      let p = arrive < 1 ? face(run(steps(1300 - x, H2, RUN) + ph), -1) : face(walk(-steps(pull, H2, 0.4) + ph, -16, 0.4), -1);
-      if (u > 1.2) { p = reach(p, 'R', R.handR, x, GY, H2); p = reach(p, 'L', R.handL, x, GY, H2); }
-      if (k === 1) fig(g, x, GY, H2, p, who);
-      else { fig(g, 0, 0, H, rp, 'rouse', { hipAt: [190 + pull, GY - 0.07 * H - 30 * smooth((u - 1.6) / 0.6)], rot }); fig(g, x, GY, H2, p, who); }
-    }
+    nightFireBg(g, u, 90 * Math.max(0, u - 1.9), 1150, 9600);
+    act(g, 'drag_person', u, ['rouse', 'work2', 'work1'], { x: 190 });   // they take him by the hands and drag him out
   },
 
   // In the end they put it out by burying it, under earth and manure: shovels first.
   bury(g, u) {
     burial(g, u, 0.85);
     for (const [x, y, H, dir, who, ph] of [[650, 1050, 300, -1, 'work4', 0.7], [160, GY, 400, 1, 'work2', 1.3], [830, GY, 420, -1, 'work1', 0]]) {
-      poly(g, '#3a2c1e', [[x + dir * 0.2 * H, y + 4], [x + dir * 0.36 * H, y - 0.13 * H], [x + dir * 0.52 * H, y - 0.17 * H], [x + dir * 0.7 * H, y + 4]]);
-      digger(g, x, y, H, dir, who, u + ph, '#3a2c1e', [430 + dir * -70, 930], [0.5, 0.66, -32, 30, 0]);
+      shovel(g, u + ph, who, x, y, H, dir, '#3a2c1e', [430 + dir * -70, 930]);
     }
   },
   // Load after load: barrows of earth and manure wheeled up and tipped on.
   barrow(g, u) {
     burial(g, u, 0.55);
-    digger(g, 150, GY, 400, 1, 'work3', u + 0.4, '#3a2c1e', [370, 930], [0.5, 0.66, -32, 30, 0]);
-    poly(g, '#3a2c1e', [[230, GY + 4], [290, GY - 52], [360, GY - 66], [430, GY + 4]]);
+    shovel(g, u + 0.4, 'work3', 150, GY, 400, 1, '#3a2c1e', [370, 930]);
     for (const [t0, who, H] of [[-1.3, 'work1', 420], [1.5, 'work4', 400], [4.3, 'work2', 410]]) {
       const t = u - t0, stop = 640, v = 190, tIn = (1250 - stop) / v;
       if (t < 0) continue;
@@ -719,9 +542,8 @@ export const SCENES = {
     const out = c.out ?? 2.2, level = 0.3 * (1 - smooth((u - out + 0.8) / 0.8));
     burial(g, u, level, smooth((u - out) / 0.6));
     const done = smooth((u - out - 0.3) / 0.6);
-    if (done < 0.5) digger(g, 170, GY, 400, 1, 'work2', u + 1.0, '#3a2c1e', [370, 900], [0.5, 0.66, -32, 30, 0]);
-    else { const j = fig(g, 170, GY, 400, { ...STAND, lean: 10, curl: 14, armR: [30, 8, 40], armL: [40, 8, 60] }, 'work2'); seg(g, '#6a4a2a', 9, [j.handR[0] + 10, j.handR[1] - 60], [j.handR[0] + 40, GY]); }
-    poly(g, '#3a2c1e', [[250, GY + 4], [310, GY - 52], [380, GY - 66], [450, GY + 4]]);
+    if (done < 0.5) shovel(g, u + 1.0, 'work2', 170, GY, 400, 1, '#3a2c1e', [370, 900]);
+    else { poly(g, '#3a2c1e', [[250, GY + 4], [310, GY - 52], [380, GY - 66], [450, GY + 4]]); const j = fig(g, 170, GY, 400, { ...STAND, lean: 10, curl: 14, armR: [30, 8, 40], armL: [40, 8, 60] }, 'work2'); seg(g, '#6a4a2a', 9, [j.handR[0] + 10, j.handR[1] - 60], [j.handR[0] + 40, GY]); }
     // One leans on his shovel; one sits down where he is.
     const j = fig(g, 800, GY, 420, mix({ ...STAND, yaw: -90, lean: 20, armR: [60, 8, 30], armL: [50, 8, 40] }, { ...STAND, yaw: -70, lean: 6, armR: [50, 8, 70], armL: [150, 20, 110] }, done), 'work1');
     seg(g, '#6a4a2a', 9, [j.handR[0], j.handR[1] - 30], [j.handR[0] - 16, GY]); rect(g, '#3a3a40', j.handR[0] - 36, GY - 30, 40, 34);
@@ -741,13 +563,7 @@ export const SCENES = {
     barrel(g, 720, GY + 4, 46); barrel(g, 930, 1050, 40); barrel(g, 990, 1056, 40);
     const j = fig(g, 600, GY, 410, { ...STAND, yaw: 90, lean: 22, armR: [70, 8, 20 + 10 * Math.sin(u * 3)], armL: [60, 8, 30] }, 'work3');
     rect(g, '#6a6a72', j.handR[0] - 10, j.handR[1], 50, 50);
-    const tt = u - 0.8, x = 760 + Math.max(0, tt) * 150, H = 400, r = 48;
-    if (x < 1300) {
-      rollBarrel(g, x + 0.42 * H, GY + 6, r, Math.max(0, tt) * 150 / r);
-      let p = tt < 0 ? { ...STAND, lean: 30 } : walk(steps(tt * 150, H), 34);
-      p = reach(p, 'R', [x + 0.42 * H - r * 0.5, GY - r * 1.7], x, GY, H); p = reach(p, 'L', [x + 0.42 * H - r * 0.7, GY - r * 1.4], x, GY, H);
-      fig(g, x, GY, H, p, 'work2');
-    }
+    if (u < 4.4) act(g, 'roll_barrel', Math.max(0, u - 0.8) * 150 / 260, 'work2', { x: 760, H: 400 });   // a full one rolled away, at a walk
   },
 
   // People come running from up and down the creek, and stand on the few rises in the swamp while it fills with oil.
@@ -818,11 +634,7 @@ export const SCENES = {
     }
     // Friends, a dozen feet off, held back by the heat.
     const fx = gap - dist + 520, held = smooth((u - c.fall) / 0.5);
-    for (const [dx, who, Hf, ph] of [[0, 'work3', 310, 0], [90, 'gent2', 320, 1.2]]) {
-      const step = 26 * Math.sin(u * 2.2 + ph) * held;
-      fig(g, fx + dx - step, GY, Hf, { ...STAND, yaw: -80, lean: lerp(4, -8 + 14 * Math.max(0, Math.sin(u * 2.2 + ph)), held), legR: [14 + step * 0.4, 6, 8], legL: [-12, 6, 6],
-        armR: lerp(20, ph ? 150 : 96, held) === 0 ? [0, 10, 0] : [lerp(20, ph ? 150 : 96, held), 14, ph ? 110 : 10], armL: [lerp(0, 140, held), 16, 100] }, who);
-    }
+    for (const [dx, who, Hf, late] of [[0, 'work3', 310, 0], [90, 'gent2', 320, 0.12]]) act(g, 'recoil', Math.max(0, u - c.fall - late), who, { x: fx + dx, H: Hf, mirror: true });
     for (let i = 0; i < 6; i++) { const hx = gap - dist + 150 + i * 60; g.strokeStyle = `rgba(255,170,90,${0.22 * held})`; g.lineWidth = 6; g.beginPath(); for (let y = top - 260; y < GY; y += 20) g.lineTo(hx + 12 * Math.sin(y * 0.05 + u * 6 + i), y); g.stroke(); }
     // The man.
     const stand = { ...STAND, yaw: -80, lean: -4, armR: [150, 14, 30], armL: [20, 10, 20] };
@@ -908,9 +720,10 @@ export const SCENES = {
     const crowd = Array.from({ length: 16 }, (_, i) => ({ xf: 120 + ((i * 7) % 16) * 54 + r() * 30, depth: r(), delay: r() * 0.5, i })).sort((a, b) => a.depth - b.depth);
     for (const p of crowd) {
       const H = (p.i % 10 === 6 ? 0.7 : 1) * lerp(250, 410, p.depth), y = lerp(1050, GY + 30, p.depth), v = RUN_V * H / 420, ts = fl + p.delay * 0.4;
-      const d = v * Math.min(u, ts) + v * coast(u - ts, 0.2), x = c.track ? p.xf + (v - VREF) * 0.25 * (ts + 0.2 - Math.min(u, ts) - coast(u - ts, 0.2)) : p.xf + v * (ts + 0.2) - d, k = smooth((u - ts) / 0.5);
-      const awe = { ...STAND, yaw: -75, lean: -8, armR: p.i % 3 ? [130, 20, 110] : [10, 10, 10], armL: p.i % 2 ? [120, 20, 100] : [-4, 10, 10] };
-      fig(g, x, y, H, k > 0 ? mix(face(run(steps(d, H, RUN)), -1), awe, k) : face(run(steps(d, H, RUN)), -1), who[p.i % 10]);
+      // Running until the flash reaches them; then each stops where he is and recoils from it.
+      const tr = Math.min(u, ts), x = (c.track ? p.xf + (v - VREF) * 0.25 * (ts - tr) : p.xf + v * (ts - tr)) + (c.track ? pan - VREF * tr : 0);
+      if (u < ts) fig(g, x, y, H, face(run(steps(v * tr, H, RUN)), -1), who[p.i % 10]);
+      else act(g, 'recoil', u - ts, who[p.i % 10], { x, y, H, mirror: true });
     }
     if (lit > 0) { g.fillStyle = `rgba(255,120,40,${0.08 * lit + 0.3 * bang})`; g.fillRect(-200, -400, 1500, 2600); }
   },
@@ -951,14 +764,14 @@ export const SCENES = {
     shanty(g, u);
     bed(g, 360, 880);
     rect(g, '#120c0a', 0, 560, 150, 530);   // the open door
-    carry(g, u, 0, 620, 4.0);
+    act(g, 'carry_person', u, ['rouse', 'work1', 'work2'], { x: 0 });
   },
   // The two men who carried him out from the fire.
   gentlemen(g, u, c) {
     nightFireBg(g, u, 0);
-    const [head, feet] = carry(g, u, 20, 1400, 99, 0.7);
+    const { hip } = act(g, 'carry_person', u, ['rouse', 'work1', 'work2'], { x: 20, distance: 1380, speed: 0.7 });
     nightFireFg(g, u, 0);
-    for (const [x, name, t] of [[feet, 'Uriah Smith', c.smith], [head, 'E. N. Wheeler', c.wheeler]]) {
+    for (const [x, name, t] of [[hip[0] - 220, 'Uriah Smith', c.smith], [hip[0] + 208, 'E. N. Wheeler', c.wheeler]]) {
       if (t === undefined || u < t) continue;
       g.globalAlpha = clamp01((u - t) / 0.35); label(g, name, x, GY - 470, 46, '#f4e6c8', 800, 'center'); g.globalAlpha = 1;
     }
@@ -966,16 +779,12 @@ export const SCENES = {
   // The two of them afterwards, by day: named, and a hundred dollars each.
   named(g, u, c) {
     dayBg(g);
-    const H = 430, shake = clamp01((u - (c.shake ?? 1.2)) / 0.5), pump = shake * 10 * Math.sin(u * 7), mid = [540, GY - 0.52 * H + pump];
-    const men = [[410, 1, 'work2', 'Uriah Smith', 5], [670, -1, 'work1', 'E. N. Wheeler', 6]];
-    for (const [x, dir, who, name, seed] of men) {
-      let p = face(talk(u, seed, { ...STAND, lean: 4 }, 0.5), dir);
-      if (shake > 0) p = mix(p, reach(p, 'R', mid, x, GY, H), shake);
-      fig(g, x, GY, H, p, who);
-      const a = clamp01((u - (c.names ?? 0.3)) / 0.4);
-      g.globalAlpha = a; label(g, name, x + dir * -60, GY - H - 50, 46, '#1c1410', 800, 'center');
-      label(g, '$100', x + dir * -60, GY - H - 110, 84, '#7a4a08', 900, 'center'); g.globalAlpha = 1;
-    }
+    // Smith offers his hand; Wheeler is placed from it. They meet at c.shake.
+    const { hand } = act(g, 'handshake', u - (c.shake ?? 1.2) + 0.4, ['work2', 'work1'], { x: 420, H: 430, otherH: 410 });
+    const a = clamp01((u - (c.names ?? 0.3)) / 0.4);
+    g.globalAlpha = a;
+    for (const [x, name] of [[hand[0] - 215, 'Uriah Smith'], [hand[0] + 215, 'E. N. Wheeler']]) { label(g, name, x, GY - 430 - 50, 44, '#1c1410', 800, 'center'); label(g, '$100', x, GY - 430 - 110, 84, '#7a4a08', 900, 'center'); }
+    g.globalAlpha = 1;
   },
 
   // Water from a spoon; a man writing down the will.

@@ -15,7 +15,7 @@ TIMELINE = os.path.join(HERE, 'src', 'rouse_long_timeline.json')
 VOICE = 'vKTPT0THaTJraigygFKb'
 API = 'https://api.elevenlabs.io/v1'
 SPEED = 1.1
-GAP, SECTION_GAP, LEAD, TAIL = 0.45, 1.1, 0.6, 7.0   # silences: between lines, before a section, at the start, picture after the end
+GAP, SECTION_GAP, LEAD, TAIL = 0.45, 1.1, 0.6, 4.5   # silences: between lines, before a section, at the start, picture after the end
 
 
 BEATS = {}
