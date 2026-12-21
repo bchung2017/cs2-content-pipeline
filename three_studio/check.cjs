@@ -1,5 +1,7 @@
-// node check.cjs [--land]: the two picture rules that can be tested, over the whole long film.
-// Contact: draws every 2D cut at 0.2 s steps; hold() in src/rouse_2d.js reports a hand that does not reach its object.
+// node check.cjs [--land]: the picture rules that can be tested, over the whole long film.
+// Contact: draws every 2D cut at 0.1 s steps; hold() in src/rouse_2d.js reports a hand that does not reach its object.
+// Entrances and starts: the same pass reports a figure that appears inside the frame, and a cut that opens on a figure
+// in the rest pose or on the first frame of an action that starts from it.
 // Void: casts a grid of camera rays through every 3D cut and counts those that go below the horizon and end on nothing.
 // Outdoor sets must have none; the dark backdrops of the diagram sets are listed but do not fail the check.
 const { chromium } = require('playwright');
@@ -19,7 +21,7 @@ const OUTDOOR = ['valley', 'yard', 'fire', 'after', 'hotel', 'county'];
     const THREE = await import('three'), d = globalThis.CUTS_DEBUG, rc = new THREE.Raycaster(), out = [];
     for (let i = 0; i < d.length; i++) {
       const [t0, set, key] = d[i], end = d[i + 1] ? d[i + 1][0] : t0 + 1;
-      if (set === '2d') { for (let t = t0 + 0.05; t < end; t += 0.2) window.renderFrame(Math.round(t * 30)); continue; }
+      if (set === '2d') { for (let f = Math.ceil(t0 * 30); f < end * 30 - 0.5; f += 3) window.renderFrame(f); continue; }
       let worst = 0;
       for (const t of [t0 + 0.2, (t0 + end) / 2, end - 0.15]) {
         window.renderFrame(Math.round(t * 30));
@@ -40,7 +42,7 @@ const OUTDOOR = ['valley', 'yard', 'fire', 'after', 'hotel', 'county'];
     if (OUTDOOR.includes(set)) bad.push(line); else console.log('(backdrop) ' + line);
   }
   bad.forEach((b) => console.log(b));
-  console.log(bad.length ? `${bad.length} problem(s)` : 'contact and void checks pass');
+  console.log(bad.length ? `${bad.length} problem(s)` : 'contact, entrance, start and void checks pass');
   await browser.close(); server.close();
   process.exit(bad.length ? 1 : 0);
 })();

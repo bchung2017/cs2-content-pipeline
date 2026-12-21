@@ -35,9 +35,52 @@ const LOOK = {
   burnt: { skin: '#8a5a44', hair: '#1a1210', coat: '#241812', trousers: '#241812', shoes: '#120c0a' },
   shade: { skin: '#4a4650', hair: '#4a4650', coat: '#4a4650', trousers: '#4a4650', shoes: '#4a4650' },
 };
-const fig = (g, x, y, H, pose, who, opts) => figure(g, x, y, H, pose, LOOK[who], opts);
+// ---- Entrances and starts (CLAUDE.md). Nobody appears inside the frame: a figure is there from the first frame of its
+// cut or comes in over an edge. And a cut never opens on a figure in the rest pose, or on the first frames of an action
+// that starts from it: the cut comes in with the motion under way. Every figure drawn is noted in canvas pixels;
+// draw2d compares each frame with the one before and reports through console.error, which `node check.cjs` collects.
+let NOW = 0, FRAME = [], LAST = null;
+const TOLD = new Set(), tell = (msg) => { if (!TOLD.has(msg)) { TOLD.add(msg); console.error(msg); } };
+const near = (pose, keys) => keys.every((k) => (pose[k] || STAND[k]).every((v, i) => Math.abs(v - STAND[k][i]) < 4));
+const REST = (pose) => near(pose, ['armR', 'armL', 'legR', 'legL']) && Math.abs(pose.lean || 0) < 4 && !pose.air;
+const UPRIGHT = (pose) => near(pose, ['legR', 'legL']) && Math.abs(pose.lean || 0) < 8 && !pose.air;   // standing on straight legs
+const seen = (g, hip, H, who, rest, upright, sig) => {
+  if (!g || !hip) return;
+  const m = g.getTransform(), k = Math.hypot(m.a, m.b);
+  FRAME.push({ x: m.a * hip[0] + m.c * hip[1] + m.e, y: m.b * hip[0] + m.d * hip[1] + m.f, H: H * k, who: String(who), rest, upright, sig });
+};
+function entrances(name, u, W, H) {
+  const now = FRAME; FRAME = [];
+  // In the frame: enough of the figure to be seen. Whoever comes in over an edge was drawn outside it the frame before.
+  const inside = (f) => Math.min(f.x + 0.2 * f.H, W) - Math.max(f.x - 0.2 * f.H, 0) > 0.15 * f.H && Math.min(f.y + 0.45 * f.H, H) - Math.max(f.y - 0.5 * f.H, 0) > 0.3 * f.H;
+  const cont = LAST && LAST.name === name && u > LAST.u && u - LAST.u < 0.25;
+  if (!cont) for (const f of now) f.stood = u < 0.12 && f.upright === true && inside(f);
+  if (u < 0.12) for (const f of now) if (f.rest && inside(f)) tell(`start error: ${name}: the cut opens on ${f.rest} (cut in with the motion under way)`);
+  if (cont) {
+    const old = LAST.figs.slice();
+    for (const f of now) {   // each figure is the nearest one of the same look in the frame before, or it is new
+      let best = -1, bd = Math.max(0.9 * f.H, 110);
+      old.forEach((o, i) => { const d = Math.hypot(o.x - f.x, o.y - f.y); if (o.who === f.who && d < bd) { bd = d; best = i; } });
+      if (best >= 0) {
+        f.stood = old[best].stood && !(u < 0.25 && Math.abs(f.sig - old[best].sig) > 1);   // already moving at the cut
+        old.splice(best, 1);
+        if (f.stood && u < 1 && f.upright === false) { f.stood = false; tell(`start error: ${name}: a figure (${f.who}) stands at the cut and only starts to move ${u.toFixed(1)} s in (cut in with the motion under way)`); }
+      } else if (inside(f)) tell(`entrance error: ${name}: a figure (${f.who}) appears inside the frame ${u.toFixed(1)} s into the cut, at ${Math.round(f.x)},${Math.round(f.y)} px`);
+    }
+  }
+  LAST = { name, u, figs: now };
+}
+const fig = (g, x, y, H, pose, who, opts) => {
+  const j = figure(g, x, y, H, pose, LOOK[who], opts);
+  if (g && !(opts && opts.measure)) seen(g, j && j.hip, H, who, REST(pose) && 'a figure in the rest pose', UPRIGHT(pose), ['armR', 'armL', 'legR', 'legL'].reduce((a, k) => a + (pose[k] || STAND[k]).reduce((b, v) => b + v, 0), (pose.lean || 0) + (pose.yaw || 0)));
+  return j;
+};
 // A stickbook action, placed: t seconds into it, anchor at (x, y), main figure H tall, dressed as `who` (one name per actor).
-const act = (g, name, t, who, at = {}) => play(g, ACTIONS[name], t, { ...at, looks: [].concat(who).map((w) => LOOK[w]) });
+const act = (g, name, t, who, at = {}) => {
+  const a = ACTIONS[name], out = play(g, a, t, { ...at, looks: [].concat(who).map((w) => LOOK[w]) });
+  if (a.actors === 1) seen(g, out.hip, at.H || a.film.H, [].concat(who)[0], !a.loop && !at.from && t < 0.1 && `the first frame of '${name}'`);
+  return out;
+};
 // A man shovelling at (x, y), facing dir, throwing to the screen point `to`: shovel_dig, with `to` put into its own coordinates.
 const shovel = (g, t, who, x, y, H, dir, load, to) => act(g, 'shovel_dig', t, who,
   { x, y, H, mirror: dir < 0, load, to: [290 + (to[0] - x) / (dir * H / 420), GY + (to[1] - y) / (H / 420)] });
@@ -236,7 +279,7 @@ function nightFireFg(g, u, scroll = 0, groundAt = 0) {
 // The same fire from a hundred yards off: the yard small across the flat, and the view closing on it.
 // lit: 0 before it goes up, 1 after. k: how far in the view has come (0 the whole flat, 1 the yard filling the frame).
 const FAR = { x: 700, y: 1040, s: 0.3 };
-function farFire(g, u, lit, k, burst = 0) {
+function farFire(g, u, lit, k, burst = 0, people = null) {
   const z = lerp(1, 2.7, k), wx = lerp(FAR.x, 540, k), wy = lerp(FAR.y, 1085, k), on = lit > 0, x0 = X0, x1 = X1;
   vgrad(g, on ? ['#1a0e14', '#5a2014', '#c0481c'] : ['#2a2440', '#6a4a4a', '#b8845a'], 0, 1100);
   g.save(); g.translate(wx, wy); g.scale(z, z); g.translate(-FAR.x, -FAR.y);
@@ -256,6 +299,7 @@ function farFire(g, u, lit, k, burst = 0) {
     tongue(g, '#0e0a10', FAR.x, 1045, 70, 640 + 30 * Math.sin(u * 9), 30 * Math.sin(u * 5));
   }
   derrick(g, FAR.x, 1045, 400, dark, 9);
+  if (people) people();
   if (on) drops(g, FAR.x, 420, u);
   g.restore(); g.restore();
   X0 = x0; X1 = x1;
@@ -318,9 +362,9 @@ export const SCENES = {
     for (let s = 0; s < 3; s++) { rect(g, '#3a2414', 80, 560 + s * 130, sw, 14); for (let i = 0; i < (land ? Math.floor(sw / 80) : 11); i++) rect(g, ['#8a8a90', '#5a3a2a', '#7a6a4a'][(i + s) % 3], 100 + i * 80, 500 + s * 130, 50, 60); }
     windowAt(g, 120, 160, 260, 280, '#d8e0d0');
     // The shopkeeper behind the counter pours from a measure into the customer's jug.
-    const tilt = smooth((u - 0.6) / 0.6) * (1 - smooth((u - 3.0) / 0.5));
+    const tilt = smooth((u + 0.3) / 0.6) * (1 - smooth((u - 3.0) / 0.5));   // the pour is under way when the cut comes
     const jug = [575, 900];
-    const sk = keyed(u, [[0, { ...STAND, yaw: -90, lean: 6, armR: [30, 8, 60] }], [0.6, { ...STAND, yaw: -90, lean: 14, armR: [80, 8, 20] }], [3.0, { ...STAND, yaw: -90, lean: 14, armR: [80, 8, 20] }], [3.5, { ...STAND, yaw: -90, lean: 6, armR: [30, 8, 60] }]], 0.5);
+    const sk = keyed(Math.max(u, 0.6), [[0, { ...STAND, yaw: -90, lean: 6, armR: [30, 8, 60] }], [0.6, { ...STAND, yaw: -90, lean: 14, armR: [80, 8, 20] }], [3.0, { ...STAND, yaw: -90, lean: 14, armR: [80, 8, 20] }], [3.5, { ...STAND, yaw: -90, lean: 6, armR: [30, 8, 60] }]], 0.5);
     const sj = fig(g, 800, GY, 420, sk, 'shop');
     g.save(); g.translate(sj.handR[0], sj.handR[1]); g.rotate(-1.4 * tilt); rect(g, '#8a8a90', -70, -20, 60, 80); rect(g, '#6a6a70', -14, -10, 14, 40); g.restore();
     const lip = [sj.handR[0] - 70 * Math.cos(1.4 * tilt) - 20 * Math.sin(1.4 * tilt), sj.handR[1] + 70 * Math.sin(1.4 * tilt) - 20 * Math.cos(1.4 * tilt)];
@@ -328,7 +372,8 @@ export const SCENES = {
     rect(g, '#5a3a22', 480, 900, land ? X1 - 480 : 560, 190); rect(g, '#6a4628', 470, 888, land ? X1 - 470 : 580, 18);   // counter
     // The customer: waits, pays, takes the jug and walks out.
     const turn = smooth((u - 5.9) / 0.4), walkT = Math.max(0, u - 6.2), x = 440 - walkT * 170;
-    let c = keyed(u, [[0, STAND], [4.0, STAND], [4.4, { ...STAND, lean: 28 }], [5.9, { ...STAND, lean: 28 }]]);
+    const waits = { ...talk(u, 5, { ...STAND, lean: 5 }, 0.5), armL: [24, 10, 96] };   // waiting: a word with the shopkeeper, one hand at his lapel
+    let c = keyed(u, [[0, waits], [4.0, waits], [4.4, { ...STAND, lean: 28 }], [5.9, { ...STAND, lean: 28 }]]);
     c = turn > 0.5 ? face(walk(steps(walkT * 170, 410)), -1) : { ...c, yaw: lerp(90, 60, turn * 2) };
     const coin = u > 4.2 && u < 5.6;
     if (u > 4.4 && u < 5.3) c = hold(c, 'L', [556, 880], x, GY, 410);
@@ -621,8 +666,9 @@ export const SCENES = {
     band(g, '#2a2420', 1030, 890);
     if (land) { derrick(g, 1260, 1000, 330, '#18141a', 6); rect(g, '#18141a', 1010, 940, 150, 80); poly(g, '#18141a', [[990, 940], [1085, 890], [1180, 940]]); }
     derrick(g, 160, 1010, 420, '#141014', 7); rect(g, '#0e0a08', 154, 600, 12, 410);
-    for (let i = 0; i < 5; i++) fig(g, 300 + i * 70, 1010, 240, { ...STAND, yaw: -60 + i * 8, lean: 2 * Math.sin(u + i) }, ['work3', 'gent1', 'work4', 'gent2', 'work2'][i]);
-    // A fire stamped out with a bucket of water.
+    for (let i = 0; i < 5; i++) fig(g, 300 + i * 70, 1010, 240, talk(u, 11 + i, { ...STAND, yaw: -60 + i * 8 }, 0.45), ['work3', 'gent1', 'work4', 'gent2', 'work2'][i]);
+    // A fire put out with a bucket of water: the bucket is already coming up when the cut comes.
+    { const u0 = u; u = u0 + 0.7;
     const out = smooth((u - 1.6) / 0.8);
     if (out < 1) { flame(g, 860, GY, 50 * (1 - out), 110 * (1 - out) * (1 + 0.1 * Math.sin(u * 11)), '#f06a1e'); flame(g, 860, GY, 28 * (1 - out), 60 * (1 - out), '#ffd86a'); }
     for (let k = 0; k < 5; k++) { const a = clamp01((u - 2.0 - k * 0.3) / 3); if (a > 0 && a < 1) ell(g, `rgba(120,120,130,${0.4 * (1 - a)})`, 860 + 20 * Math.sin(k + u), GY - 40 - a * 300, 30 + a * 40, 20 + a * 30); }
@@ -631,6 +677,7 @@ export const SCENES = {
     const tilt = smooth((u - 0.8) / 0.6) * (1 - smooth((u - 2.4) / 0.3));
     g.save(); g.translate(bj.handR[0], bj.handR[1]); g.rotate(tilt * 1.6); rect(g, '#6a6a72', -26, 0, 52, 56); g.restore();
     for (let k = 0; k < 10; k++) { const q = arc(u, 1.3 + k * 0.03, 0.4, [bj.handR[0] + 30, bj.handR[1] + 20], [850 + k * 6, GY], 20); if (q) ell(g, '#b8d8f0', q[0], q[1], 6, 6); }
+    u = u0; }
     // The gas, seen as Dimick describes it: a low fog moving in along the ground.
     const front = -200 + u * 150;
     for (let i = 0; i < (land ? 16 : 8); i++) { const x = front - i * 140, y = 1030 + 30 * Math.sin(i * 1.7 + u * 0.6); ell(g, 'rgba(200,205,210,0.22)', x, y, 260, 60); ell(g, 'rgba(200,205,210,0.18)', x + 60, y + 50, 300, 50); }
@@ -716,8 +763,7 @@ export const SCENES = {
     const out = c.out ?? 2.2, level = 0.3 * (1 - smooth((u - out + 0.8) / 0.8));
     burial(g, u, level, smooth((u - out) / 0.6));
     const done = smooth((u - out - 0.3) / 0.6);
-    if (done < 0.5) shovel(g, u + 1.0, 'work2', 170, GY, 400, 1, '#3a2c1e', [370, 900]);
-    else { poly(g, '#3a2c1e', [[250, GY + 4], [310, GY - 52], [380, GY - 66], [450, GY + 4]]); const j = fig(g, 170, GY, 400, { ...STAND, lean: 10, curl: 14, armR: [30, 8, 40], armL: [40, 8, 60] }, 'work2'); seg(g, '#6a4a2a', 9, [j.handR[0] + 10, j.handR[1] - 60], [j.handR[0] + 40, GY]); }
+    shovel(g, u + 1.0, 'work2', 170, GY, 400, 1, '#3a2c1e', [370, 900]);   // he goes on heaping earth over it
     // One leans on his shovel; one sits down where he is.
     const j = fig(g, 800, GY, 420, mix({ ...STAND, yaw: -90, lean: 20, armR: [60, 8, 30], armL: [50, 8, 40] }, { ...STAND, yaw: -70, lean: 6, armR: [50, 8, 70], armL: [150, 20, 110] }, done), 'work1');
     seg(g, '#6a4a2a', 9, [j.handR[0], j.handR[1] - 30], [j.handR[0] - 16, GY]); rect(g, '#3a3a40', j.handR[0] - 36, GY - 30, 40, 34);
@@ -797,13 +843,18 @@ export const SCENES = {
   witness(g, u, c) {
     const t = c.out ? 9 : u - (c.bang ?? 0), lit = smooth(t / 0.2), burst = t > 0 ? Math.exp(-t * 2.5) : 0;
     const k = c.out ? 1 - smooth((u - 0.3) / (c.dur - 1.8)) : smooth((t - 0.9) / (c.dur - (c.bang ?? 0) - 0.9));
-    farFire(g, u, lit, k, burst);
+    // Everyone who was standing round the well, seen from here: already running out of it, alight, when the cut comes.
+    farFire(g, u, lit, k, burst, c.out ? null : () => [[-330, 'work4'], [-250, 'gent2'], [-170, 'work2'], [150, 'woman'], [230, 'gent3'], [310, 'boy'], [390, 'work1'], [-420, 'shop'], [470, 'gent1']].forEach(([dx, who], i) => {
+      const dir = Math.sign(dx), h = who === 'boy' ? 120 : 170, v = RUN_V * h / 420, d = v * ramp(t + 0.5 + 0.06 * i, 0.3), x = FAR.x + dx * 0.5 + dir * d;
+      const p = face({ ...run(steps(d, h, RUN)), armR: [150 + 30 * Math.sin(u * 14 + i), 20, 30], armL: [130 + 30 * Math.cos(u * 12 + i), 20, 40] }, dir);
+      aflame(g, u, i * 7, h, p, who, { hipAt: [x, 1068 - (p.air || 0) * h - hipUp(p, h)] }, dir);
+    }));
     const zf = lerp(1, 5, k), px = lerp(FAR.x, 540, k) + (250 - FAR.x) * zf, py = lerp(FAR.y, 1085, k) + (GY + 90 - FAR.y) * zf, H = 480 * zf;
     if (px > X0 - 0.6 * H) {
       ell(g, lit > 0 ? '#140c0a' : '#1c1814', px + 40 * zf, py + 70 * zf, 560 * zf, 90 * zf);   // the rise he stands on
       if (c.out) fig(g, px, py, H, { ...STAND, yaw: 78, lean: -6, curl: 8, armR: [128, 18, 150], armL: [140, 18, 150] }, 'dimick');   // the roar
       else if (t < 0) fig(g, px, py, H, STAND, 'dimick');
-      else act(g, 'recoil', t, 'dimick', { x: px, y: py, H });
+      else act(g, 'recoil', t + 0.15, 'dimick', { x: px, y: py, H });
     }
     if (lit > 0) wash(g, `rgba(255,120,40,${0.05 + 0.3 * burst + 0.02 * Math.sin(u * 13)})`);
   },
@@ -812,13 +863,17 @@ export const SCENES = {
   // ahead of him, who is not burning, turns back, kneels and beats the fire out with his coat.
   alight(g, u) {
     nightFireBg(g, u, 0, 540);
-    const T = 2.5, FELL = 1.5 + 1.6, at = (xa, xb, q, small) => [lerp(xa, xb, q), lerp(1066, GY + 120, q), (small ? 0.7 : 1) * lerp(170, 640, q)];
+    const T = 2.5, FELL = 1.1, at = (x, q, small) => [x, lerp(1066, GY + 120, q), (small ? 0.7 : 1) * lerp(170, 640, q)];
     const list = [];
-    for (const [t0, xa, xb, who, role] of [[0.4, 500, -320, 'work4'], [0.8, 590, 1380, 'woman'], [1.5, 520, 250, 'gent2', 'falls'], [1.2, 470, 60, 'work2', 'helps'],
-      [2.5, 600, 1340, 'gent3'], [2.8, 640, 1220, 'boy'], [3.5, 560, -260, 'work1'], [4.2, 610, 1420, 'shop'], [5.0, 520, -300, 'gent1']]) {
+    // Nobody appears out of the flames: the first of them are already running out of the fire when the cut comes, and
+    // the later ones come in over the edges of the frame, from the burning ground to either side (depth qa to qb).
+    for (const [t0, xa, xb, who, role, qa, qb] of [[-1.1, 500, -320, 'shop'], [-0.7, 590, 1380, 'woman'], [-0.5, 520, 250, 'gent2', 'falls'], [-0.8, 470, 60, 'work2', 'helps'],
+      [0.5, X0 - 260, X1 + 260, 'gent3', '', 0.45, 0.8], [1.3, X1 + 260, X0 - 260, 'boy', '', 0.6, 0.9], [2.4, X0 - 260, X1 + 260, 'work1', '', 0.35, 0.6],
+      [3.1, X1 + 260, X0 - 260, 'work4', '', 0.7, 1.0], [3.9, X0 - 260, X1 + 260, 'gent1', '', 0.5, 0.75], [4.4, X1 + 260, X0 - 260, 'work3', '', 0.4, 0.7]]) {
       const tt = u - t0; if (tt <= 0) continue;
-      const dir = xb > xa ? 1 : -1, stop = role === 'falls' ? FELL - t0 : role === 'helps' ? FELL + 0.25 - t0 : 9, p = Math.min(tt, stop) / T, [x, y, H] = at(xa, xb, p ** 1.5, who === 'boy');
-      if (p > 1.3) continue;
+      const dir = xb > xa ? 1 : -1, stop = role === 'falls' ? FELL - t0 : role === 'helps' ? FELL + 0.25 - t0 : 9, p = Math.min(tt, stop) / T, e = qa === undefined ? p ** 1.5 : p;
+      const [x, y, H] = at(lerp(xa, xb, e), qa === undefined ? e : lerp(qa, qb, e), who === 'boy');
+      if (p > (qa === undefined ? 1.3 : 1)) continue;
       const gait = face(run(steps(RUN_V * Math.min(tt, stop), 420, RUN)), dir), seed = t0 * 10;
       list.push({ y, draw() {
         if (role === 'falls' && tt > stop) {   // down, and burning until the coat is over him
@@ -827,7 +882,7 @@ export const SCENES = {
           act(g, 'fall', tt - stop, who, { x, y, H, from: gait, mirror: dir < 0 });
           if (out < 0.98) blaze(g, x + dir * 0.25 * H, y + 4, 0.5 * H * (1 - out), 0.4 * H * (1 - out), u * 1.4, 4, 3);
         } else if (role === 'helps' && tt > stop) {   // back to him, bent over him: the coat brought down on the fire again and again
-          const k = smooth((tt - stop) / 0.5), [fx, fy, fH] = at(520, 250, ((FELL - 1.5) / T) ** 1.5), kx = lerp(x, fx - 0.95 * fH, k), ky = lerp(y, fy, k), kH = lerp(H, fH, k);
+          const k = smooth((tt - stop) / 0.5), ef = (1.6 / T) ** 1.5, [fx, fy, fH] = at(lerp(520, 250, ef), ef), kx = lerp(x, fx - 0.95 * fH, k), ky = lerp(y, fy, k), kH = lerp(H, fH, k);
           const b = Math.abs(Math.sin((tt - stop - 0.5) * 7)), cx = fx - 0.5 * fH, cy = fy - (0.2 + 0.22 * b) * fH;
           let p = face(mix(STAND, crouch(lerp(70, 35, b), lerp(0.22, 0.3, b), 10), k), 1);
           if (k >= 1) {   // the coat is in his hands: the arms are solved back from where it is held
@@ -901,7 +956,8 @@ export const SCENES = {
       const lane = r(), t0 = -7.5 + r() * span, wait = r() * 0.35, tt = Math.min(u, fl + wait) - t0;
       if (tt <= 0) continue;
       const e = Math.min(0.86, tt / 8), s = (1 - e) ** 1.6;   // 1 beside us, 0 at the yard
-      const fx = 652 + (lane - 0.5) * 560, sx = lerp(X0 - 150, X1 + 150, lane), x = lerp(fx, sx, s), y = lerp(1056, GY + 230, s), H = (i % 10 === 6 ? 0.7 : 1) * lerp(70, 520, s), dir = fx > x ? 1 : -1;
+      const fx = 652 + (lane - 0.5) * 560, sx = lane < 0.5 ? X0 - 220 - 900 * lane : X1 + 220 + 900 * (1 - lane), x = lerp(fx, sx, s),   // from beside the camera: in over the edge of the frame
+      y = lerp(1056, GY + 230, s), H = (i % 10 === 6 ? 0.7 : 1) * lerp(70, 520, s), dir = fx > x ? 1 : -1;
       list.push({ y, draw() {
         if (u < fl + wait) { const p = { ...run(steps(RUN_V * tt, 420, RUN)), yaw: dir * 122 }; fig(g, 0, 0, H, p, who[i % 10], { hipAt: [x, y - (p.air || 0) * H - hipUp(p, H)] }); }
         else act(g, 'recoil', u - fl - wait, who[i % 10], { x, y, H, mirror: dir < 0 });
@@ -961,38 +1017,13 @@ export const SCENES = {
       // Two men come for him with a blanket held between them.
       const kk = smooth((u - 0.7) / 1.5), ax = lerp(offR(1300), x + 170, kk), bx = lerp(offR(1300) + 120, x + 290, kk);
       const A = fig(g, ax, GY, 410, hold(face(run(steps(offR(1300) - ax, 410, RUN)), -1), 'R', [ax - 70, GY - 250], ax, GY, 410), 'work2');
-      const B = fig(g, bx, GY, 400, hold(face(run(steps(offR(1300) + 120 - bx, 400, RUN)), -1), 'R', [bx - 80, GY - 240], bx, GY, 400), 'work3');
+      const B = fig(g, bx, GY, 400, hold(face(run(steps(offR(1300) + 120 - bx, 400, RUN)), -1), 'R', [bx - 80, GY - 240], bx, GY, 400), 'work1');
       const over = smooth((u - 2.2) / 0.4);
       g.fillStyle = blanketCol; g.beginPath(); g.moveTo(lerp(A.handR[0], x - 70, over), lerp(A.handR[1], GY - 330, over)); g.lineTo(lerp(B.handR[0], x + 90, over), lerp(B.handR[1], GY - 310, over));
       g.quadraticCurveTo(lerp(B.handR[0], x + 120, over), lerp(B.handR[1] + 170, GY - 60, over), lerp((A.handR[0] + B.handR[0]) / 2 + 30, x + 80, over), lerp(A.handR[1] + 190, GY - 10, over));
       g.quadraticCurveTo(lerp(A.handR[0] - 10, x - 100, over), lerp(A.handR[1] + 170, GY - 60, over), lerp(A.handR[0], x - 70, over), lerp(A.handR[1], GY - 330, over)); g.fill();
     } else carry(g, u - wrap - 0.7, x + 10, 1500, 99, 0.85, 'burnt', blanketCol, smooth((u - wrap) / 0.7));
     nightFireFg(g, u, 0);
-  },
-
-  // A man climbs the hill behind the well,
-  // sure it is the day of judgment. c.hill: when he is spoken of.
-  flee(g, u, c) {
-    vgrad(g, ['#1a0e14', '#5a2014', '#c0481c'], 0, 1010);
-    smokeColumn(g, 240, 640, u, 0.7);
-    g.globalCompositeOperation = 'lighter'; glowAt(g, 240, 800, 800, '255,120,40', 0.45 + 0.06 * Math.sin(u * 11)); g.globalCompositeOperation = 'source-over';
-    fire(g, 240, 960, 0.5, u); derrick(g, 240, 955, 200, '#120a0a', 6);
-    blaze(g, 400, 962, 110, 150, u, 5, 4); blaze(g, 110, 962, 130, 120, u, 6, 4);
-    // The hill behind the well.
-    poly(g, '#1c1016', [[330, 1010], [600, 800], [X1, 330 - 0.98 * (X1 - 1080)], [X1, 1010]]);
-    for (let i = 0; i < (land ? 30 : 16); i++) { const k = i / 15, hx = 420 + k * 640 + (i % 3) * 14, hy = 930 - k * 560 + (i % 2) * 40; poly(g, '#120a0e', [[hx, hy - 110], [hx - 30, hy], [hx + 30, hy]]); }
-    if (land) { const r = rng(61); for (let i = 0; i < 60; i++) { const hx = 560 + r() * (X1 - 560), top = 800 - 0.98 * (hx - 600), hy = lerp(top + 120, 1000, r()), h = 70 + r() * 70; if (hx > 640) poly(g, i % 3 ? '#150c12' : '#22141a', [[hx, hy - h], [hx - h * 0.28, hy], [hx + h * 0.28, hy]]); } }   // the wooded face of the hill
-    const th = c.hill ?? 3.5, tc = Math.max(0, u - th + 0.6), cd = 95 * tc, cx = 560 + cd * 0.76, cy = 838 - cd * 0.66;
-    if (cx < X1 + 40) {
-      const look = Math.sin(tc * 1.4) > 0.86;
-      const p = { ...walk(steps(cd, 190, 0.5), 30, 0.5), yaw: 90, armR: [120 + 30 * Math.sin(tc * 7), 14, 30], armL: [110 + 30 * Math.cos(tc * 7), 14, 40], curl: look ? -20 : 10 };
-      fig(g, cx, cy, 190, look ? { ...p, twist: 30 } : p, 'gent3', { rot: -30 });
-    }
-    // The creek, in front.
-    band(g, '#22140e', 1000, 40);
-    vgrad(g, ['#2a2030', '#14101c'], 1030, 1920);
-    for (let i = 0; i < 9; i++) ell(g, `rgba(255,${130 + (i % 3) * 30},50,${0.2 + 0.1 * Math.sin(u * 3 + i)})`, 120 + i * 105 + 20 * Math.sin(u * 0.8 + i), 1070 + (i % 4) * 38, 70 - (i % 3) * 14, 5);
-    for (let i = 0; i < 5; i++) ell(g, `rgba(255,150,60,${0.16 + 0.08 * Math.sin(u * 3 + i)})`, 200 + i * 190 + 20 * Math.sin(u + i), 1120 + (i % 3) * 40, 80, 5);
   },
 
   // Hundreds more were on their way. c.flash: the explosion, seen from the road.
@@ -1128,9 +1159,9 @@ export const SCENES = {
     ell(g, '#1a120a', 552, 970, 46, 10);
     for (const s of [-1, 1]) seg(g, '#1a120a', 8, [552 + s * 50, 975], [552 + s * 58, 1060]);
     ell(g, '#1a120a', 552, GY + 6, 120 + 40 * clamp01(u / 3), 14);
-    const up = smooth((u - 0.5) / 0.4);
+    const up = smooth((u + 0.5) / 0.4), head = smooth((u - 1.8) / 0.35);   // hands already up at the cut; then to his head
     const p = mix({ ...STAND, yaw: -90 }, { ...STAND, yaw: -60, lean: -8, armR: [165, 20, 20], armL: [160, 20, 20] }, up);
-    fig(g, 780, GY, 420, u > 1.8 ? { ...p, armR: [150, 30, 150], armL: [150, 30, 150] } : p, 'work3');
+    fig(g, 780, GY, 420, mix(p, { ...p, armR: [150, 30, 150], armL: [150, 30, 150] }, head), 'work3');
   },
 
   // Wells went on catching fire: a bucket line, too small for it.
@@ -1226,15 +1257,16 @@ export function draw2d(g, name, u, c = {}, W, H) {
     X0 = 0; X1 = 1080;
     g.scale(W / 1080, H / 1920); g.translate(540, 1200); g.scale(1.2, 1.2); g.translate(-540, -GY);
   }
-  SCENE = name; RIDGE = null;
+  SCENE = name; RIDGE = null; NOW = u; FRAME = [];
   SCENES[name](g, u, c || {});
   g.restore();
+  entrances(name, u, W, H);
 }
 const LANDVIEW = {
   school: { s: 1.0, cx: 560, gy: 0.82 }, clerk: { s: 1.35, cx: 560 },
   shop: { s: 1.3, cx: 520 }, pump: { s: 1.05, cx: 600 }, writer: { s: 1.35, cx: 510 }, rush: { s: 1.05, cx: 560 }, stoker: { s: 1.3, cx: 560 },
   worried: { s: 1.15, cx: 620 }, celebrate: { s: 1.05, cx: 560 }, argument: (u, c) => c.focus === 'rouse' ? { s: 1.5, cx: 570, gy: 0.86 } : c.focus === 'dimick' ? { s: 1.5, cx: 1180, gy: 0.86 } : { s: 1.1, cx: 590 }, runout: { s: 1.2, cx: 640 }, gather: { s: 1.0, cx: 700 },
-  fog: { s: 1.05, cx: 540 }, candle: { s: 0.95, cx: 540 }, tiers: { s: 1.0, cx: 560 }, blanket: { s: 1.05, cx: 620 }, flee: { s: 0.9, cx: 600 },
+  fog: { s: 1.05, cx: 540 }, candle: { s: 0.95, cx: 540 }, tiers: { s: 1.0, cx: 560 }, blanket: { s: 1.05, cx: 620 },
   rouserun: { s: 1.05, cx: 600 }, falls: { s: 1.05, cx: 600 }, drag: { s: 1.1, cx: 640 }, stillcoming: { s: 1.0, cx: 740 },
   roll: { s: 1, cx: 960, gy: GY / 1080 },   // laid out on the wide frame itself
   hotelfront: { s: 0.8, cx: 640 }, carried: { s: 1.15, cx: 540 }, today: { s: 0.95, cx: 560 },

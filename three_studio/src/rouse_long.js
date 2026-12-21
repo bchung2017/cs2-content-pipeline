@@ -1434,7 +1434,7 @@ export async function buildShot(aspect) {
   // 2D interactions: people talking and doing what the narration tells, drawn full-frame by rouse_2d.js in the overlay.
   const TWO = { scene: new THREE.Scene(), camera: view(aspect), update() {}, is2d: true };
   TWO.scene.background = new THREE.Color(0x000000);
-  const runCue = { run: at('He runs for a ravine') + 0.15, throw: at('throws them clear') - 0.5 };
+  const runCue = { run: cut('He runs for a ravine') - 0.7, throw: at('throws them clear') - 0.5 };
   const fallCue = { gets: at('He gets up, runs'), again: at('He gets up, runs', 'falls') };
 
   // [starts at, set, shot, moments the shot plays to]. No 3D set stays on screen longer than 15 s at a stretch, and
@@ -1495,11 +1495,10 @@ export async function buildShot(aspect) {
     [cut('So are the people'), TWO, 'alight'],
     [cut('Dimick is a hundred yards'), TWO, 'runback'],
     [cut('One man has been watching'), fire, 'tiers'],
-    [cut('He runs along the tops'), TWO, 'tiers', { run: at('He runs along the tops') + 0.25, fall: at('He falls into the gap') + 0.2 }],
+    [cut('He runs along the tops'), TWO, 'tiers', { run: cut('He runs along the tops') - 0.6, fall: at('He falls into the gap') + 0.2 }],
     [line('One man has been watching').end + 0.2, fire, 'edge'],
     [cut('Another struggles out'), TWO, 'blanket'],
     [cut('He lives four hours'), fire, 'creekside'],
-    [cut('A man climbs'), TWO, 'flee', { hill: at('A man climbs') }],
     [cut('Henry Rouse is within'), fire, 'near'],
     [cut('He runs for a ravine'), TWO, 'rouserun', runCue],
     [at('throws them clear') + 0.35, fire, 'wallet'],
@@ -1592,7 +1591,7 @@ export async function buildShot(aspect) {
       2 + (T > word('a barn, and a great') ? 1 : 0) + (T > word('a great many full') ? 1 : 0))],
     [word('Dimick is a hundred yards'), word('He compares them') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['George Dimick', GOLD, 64, 900], ['100 yards away, running back']], a)],
     [word('One man has been watching'), word('He runs along the tops') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Two tiers of barrels', GOLD, 64, 900], ['against the foot of the hill']], a)],
-    [word('He lives four hours'), word('A man climbs') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 4 hours', CREAM, 64, 900]], a)],
+    [word('He lives four hours'), word('Henry Rouse is within') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 4 hours', CREAM, 64, 900]], a)],
     [word('Henry Rouse is within'), word('He runs for a ravine') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Henry Rouse', GOLD, 72, 900], ['20 feet from the well']], a)],
     [word('Behind them the well', 'under'), word('Dimick says the roar') - 0.1, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.08, [['Smoke: 100 feet higher', CREAM, 52, 900], ['burning oil falling in arcs', CREAM, 46]], a, T > word('Burning drops fly') ? 2 : 1)],
     [word('Eight or ten more'), word('And he is sure of one') - 0.2, (g, W, H, a, u, T) => T < word('Of the eight men who')

@@ -1,4 +1,4 @@
-# The first great gusher (long version, about 8:55)
+# The first great gusher (long version, about 8:48)
 
 Third version, locked 2026-12-21. It is about the well, what it did to production, and the evening it killed nineteen
 people, told through Henry Rouse, with George Dimick as the witness. The dead are counted, not listed.
@@ -124,8 +124,6 @@ One man has been watching from on top of the barrels, two long tiers of them rol
 
 Another struggles out of the fire by himself. They wrap him in a blanket and carry him away. He lives four hours.
 
-A man climbs a hundred and fifty feet up the hillside, certain it is the day of judgment.
-
 Henry Rouse is within twenty feet of the well, among the nearest. He runs for a ravine, and as he runs he pulls a wallet and a book of papers from his pockets and throws them clear of the fire. He falls. He pushes his face into the mud so that he won't breathe flame. He gets up, runs, and falls again.
 
 Two men go in after him. In Dimick's words, they barely endured the heat long enough to seize him and drag him out.
@@ -223,8 +221,7 @@ And the two men who carried him out were paid. A hundred dollars each.
 - The shingles (a schoolteacher paid partly in them, floated to Pittsburgh): Schenck & Rann 1887 only.
 - The two rescuers' names are shown on screen, not spoken.
 - Everything seen at the fire (the people coming out alight, the Roman candle, the man on the barrel tiers, the man in the
-  blanket, the man on the hill, the swamp, "ten minutes later"): Dimick in Henry 1873 only. Dimick tells the man on the
-  hill as a "ridiculous incident"; the narration tells it plainly.
+  blanket, the swamp, "ten minutes later"): Dimick in Henry 1873 only.
 - "Others are carried out of it and die of their burns": the man in the blanket (four hours) and Rouse (five). When the
   four marked "fatally" died is not recorded.
 - "A hundred yards away": Dimick says "less than twenty rods", under 110 yards.

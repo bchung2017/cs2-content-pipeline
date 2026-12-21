@@ -84,6 +84,13 @@ Rules set by the operator:
   `hold()` reports a hand that cannot get to its object: change the pose or the object until `node check.cjs [--land]` reports nothing.
   stickbook's `roll_barrel` and `carry_person` stop short of their objects; they are posed here (`pushBarrel()`, `carry()`)
   until that is fixed in stickbook.
+- Entrances: nobody appears inside the frame. A figure is in the picture from the first frame of its cut, or comes in over an
+  edge of the frame (from beside or behind the camera), or was already drawn at a distance before the camera moved in on it.
+  No figure pops up in a crowd, out of a fire or from behind scenery, and none is swapped for another mid-cut.
+- Starts: a cut never opens on a figure in the rest pose (standing, arms down), nor on the first frames of a keyframed
+  action that begins from it, nor on a figure that stands still and then starts to move. Cut in with the motion under
+  way: time the cue before the cut, or start the action part-way in. Bystanders get a stance or an idle (`talk()`), not `STAND`.
+  `node check.cjs [--land]` reports both faults (`entrance error`, `start error`) for every 2D cut; fix until it reports nothing.
 - 2D figures and their actions come from stickbook (`three_studio/stickbook`, a git submodule of `bchung2017/stickbook`; run
   `git submodule update --init` before rendering). A scene plays an approved action from its dictionary wherever one exists
   (`act()` in `src/rouse_2d.js`) and only paints the place around it. Actions are added, changed and reviewed in stickbook,
