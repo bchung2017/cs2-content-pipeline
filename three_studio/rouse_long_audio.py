@@ -5,7 +5,8 @@ The cold open is the published 15 s film (samples/oil_1861_15s.mp4), which keeps
   ./rouse_long_audio.py gen        narration with word timings + sound effects into out/long_audio/ (spends ElevenLabs credits)
   ./rouse_long_audio.py timeline   lay the lines end to end and write src/rouse_long_timeline.json (free)
   ./rouse_long_audio.py estimate   the same from word counts, no audio needed (for building the picture)
-  ./rouse_long_audio.py mix        mix onto out/rouse_long.mp4, put the cold open first -> out/rouse_long_audio.mp4 (free)"""
+  ./rouse_long_audio.py mix        mix onto out/rouse_long.mp4, put the cold open first -> out/rouse_long_audio.mp4 (free)
+  ./rouse_long_audio.py mix --land  the same on out/rouse_long_land.mp4, wide cold open (out/film_land.mp4) -> out/rouse_long_land_audio.mp4 (free)"""
 import base64, hashlib, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -231,11 +232,12 @@ def timeline(estimate=False):
     print('duration', out['duration'], 'sections', section_starts)
 
 
-def mix():
+def mix(land=False):
+    sfx = '_land' if land else ''
     tl = json.load(open(TIMELINE))
     assert not tl['estimate'], 'timeline is an estimate: run gen and timeline first'
     L, S, D = tl['lines'], tl['sections'], tl['duration']
-    ins, parts, names = ['-i', f'{HERE}/out/rouse_long.mp4'], [], []
+    ins, parts, names = ['-i', f'{HERE}/out/rouse_long{sfx}.mp4'], [], []
     def add(file, chain, loop=False):
         nonlocal ins
         ins += (['-stream_loop', '-1'] if loop else []) + ['-i', f'{A}/{file}.mp3']
@@ -262,15 +264,22 @@ def mix():
     bed('creek', S[9], S[10], 0.22)
     bed('birds', S[10], D, 0.2)
     graph = '; '.join(parts) + f"; {''.join(names)}amix=inputs={len(names)}:normalize=0,apad,afade=t=out:st={D - 1.5:.2f}:d=1.5,alimiter=limit=0.95[a]"
-    body = f'{HERE}/out/rouse_long_body.mp4'
+    body = f'{HERE}/out/rouse_long{sfx}_body.mp4'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', graph, '-map', '0:v', '-map', '[a]',
                     '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', str(D), body], check=True)
-    # The cold open, unchanged, then the body. Both are 1080x1920 at 30 fps; re-encode once so the join is clean.
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{HERE}/samples/oil_1861_15s.mp4', '-i', body, '-filter_complex',
-                    '[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '20',
+    # The cold open, unchanged, then the body. Both are 1080x1920 (or 1920x1080 with --land) at 30 fps; re-encode once so the join is clean.
+    if land:
+        # The landscape cold open: the wide picture of the film, with the published film's sound.
+        ins0 = ['-i', f'{HERE}/out/film_land.mp4', '-i', f'{HERE}/samples/oil_1861_15s.mp4']
+        fg = '[0:v][1:a][2:v][2:a]concat=n=2:v=1:a=1[v][a]'
+        ins0 += ['-i', body]
+    else:
+        ins0 = ['-i', f'{HERE}/samples/oil_1861_15s.mp4', '-i', body]
+        fg = '[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]'
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', *ins0, '-filter_complex', fg, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '20',
                     '-preset', 'medium', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
-                    f'{HERE}/out/rouse_long_audio.mp4'], check=True)
-    print('wrote out/rouse_long_audio.mp4')
+                    f'{HERE}/out/rouse_long{sfx}_audio.mp4'], check=True)
+    print(f'wrote out/rouse_long{sfx}_audio.mp4')
 
 
 def cues(tl):
@@ -285,4 +294,4 @@ def cues(tl):
 
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
-    {'gen': gen, 'timeline': timeline, 'estimate': lambda: timeline(True), 'mix': mix}.get(cmd, lambda: sys.exit(__doc__))()
+    {'gen': gen, 'timeline': timeline, 'estimate': lambda: timeline(True), 'mix': lambda: mix('--land' in sys.argv[2:])}.get(cmd, lambda: sys.exit(__doc__))()
