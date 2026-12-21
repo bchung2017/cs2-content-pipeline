@@ -1,7 +1,8 @@
 // Flat 2D scenes for the long Rouse film: the people. Stick figures with clothes, in simple painted rooms and
 // landscapes, acting out what the narration says. Each scene is a pure function of its own clock u (seconds into the
 // shot) and draws the whole frame; captions and cards go on top. Frame is 1080 x 1920; subjects stay above the caption
-// line at 68% (y 1306).
+// line at 68% (y 1306). In a wide frame each scene is seen through its own window (LANDVIEW): X0..X1 is what shows, the
+// backdrops run to those edges, and `land` switches on the extra dressing and the longer entrances that the width needs.
 // The figure, the motion kit and every action that has an entry in the dictionary come from stickbook (the submodule
 // at three_studio/stickbook): a scene places an action with act() and paints the place around it. Motion that has no
 // entry there yet (running, walking, sitting, wading) is still posed here from the same kit.
@@ -43,8 +44,16 @@ const shovel = (g, t, who, x, y, H, dir, load, to) => act(g, 'shovel_dig', t, wh
 const at = (who, H, hip) => (g, pose, extra = {}) => fig(g, 0, 0, H, pose, who, { hipAt: hip, ...extra });
 
 // ---- Painting.
+// How far the picture reaches to either side, in scene coordinates: the portrait frame's own width, or as far as a
+// landscape view shows (set by draw2d). Skies, hills, floors and walls are painted from X0 to X1.
+let X0 = 0, X1 = 1080;
+const band = (g, col, y, h) => rect(g, col, X0, y, X1 - X0, h);
+const wash = (g, col) => { g.fillStyle = col; g.fillRect(X0 - 200, -400, X1 - X0 + 400, 2600); };
+// Where a figure comes in from or goes out to: just off the portrait frame (the x given), or just off the wide one.
+const offR = (x) => land ? X1 + 170 : x, offL = (x) => land ? X0 - 170 : x;
+const from = (start, step) => start + step * Math.ceil((X0 - start) / step);   // the first of a row of things spaced `step` apart that is in the picture
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
-function vgrad(g, stops, y0, y1, x = 0, w = 1080) {
+function vgrad(g, stops, y0, y1, x = X0, w = X1 - X0) {
   const gr = g.createLinearGradient(0, y0, 0, y1);
   stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c));
   g.fillStyle = gr; g.fillRect(x, y0, w, y1 - y0);
@@ -55,15 +64,18 @@ function glowAt(g, x, y, r, rgb, a = 0.5) {
   g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 function hills(g, y, amp, col, seed, off = 0) {
-  g.fillStyle = col; g.beginPath(); g.moveTo(0, 1920);
-  for (let x = 0; x <= 1080; x += 30) g.lineTo(x, y - amp * (0.6 * Math.sin((x + off) / 170 + seed) + 0.4 * Math.sin((x + off) / 61 + seed * 2)));
-  g.lineTo(1080, 1920); g.fill();
+  g.fillStyle = col; g.beginPath(); g.moveTo(X0, 1920);
+  for (let x = from(0, 30) - 30; x <= X1 + 30; x += 30) g.lineTo(x, y - amp * (0.6 * Math.sin((x + off) / 170 + seed) + 0.4 * Math.sin((x + off) / 61 + seed * 2)));
+  g.lineTo(X1 + 30, 1920); g.fill();
 }
 function pines(g, n, y0, y1, h0, h1, col, seed, off = 0) {
-  const r = rng(seed);
-  for (let i = 0; i < n; i++) {
-    const x = ((r() * 1400 - off) % 1400 + 1400) % 1400 - 160, y = lerp(y0, y1, r()), h = lerp(h0, h1, r());
-    poly(g, col, [[x, y - h], [x - h * 0.28, y], [x + h * 0.28, y]]);
+  // The same n trees every 1400 across, a different stand in each stretch, so a wide view and a long scroll never run out.
+  for (let k = Math.floor((X0 + off - 160) / 1400); k <= Math.floor((X1 + off + 160) / 1400); k++) {
+    const r = rng(seed + ((k % 89) + 89) % 89 * 131);
+    for (let i = 0; i < n; i++) {
+      const x = r() * 1400 - 160 + k * 1400 - off, y = lerp(y0, y1, r()), h = lerp(h0, h1, r());
+      poly(g, col, [[x, y - h], [x - h * 0.28, y], [x + h * 0.28, y]]);
+    }
   }
 }
 function derrick(g, x, y, h, col, w = 6) {
@@ -85,9 +97,9 @@ function barrelHead(g, x, y, r, col = '#8a5a2c') {   // lying on its side, seen 
   for (const k of [-0.45, 0, 0.45]) { const w = Math.sqrt(1 - k * k) * r * 0.84; rect(g, 'rgba(40,24,12,0.45)', x - w, y - r + k * r - 2, 2 * w, 4); }
 }
 function room(g, wall, floor, seams = 0) {
-  rect(g, wall, 0, 0, 1080, GY); rect(g, floor, 0, GY, 1080, 830);
-  if (seams) for (let x = 20; x < 1080; x += seams) rect(g, 'rgba(0,0,0,0.12)', x, 0, 4, GY);
-  rect(g, 'rgba(0,0,0,0.25)', 0, GY - 14, 1080, 14);
+  band(g, wall, 0, GY); band(g, floor, GY, 830);
+  if (seams) for (let x = from(20, seams); x < X1; x += seams) rect(g, 'rgba(0,0,0,0.12)', x, 0, 4, GY);
+  band(g, 'rgba(0,0,0,0.25)', GY - 14, 14);
 }
 function windowAt(g, x, y, w, h, glass, frame = '#2a1a10') {
   rect(g, glass, x, y, w, h);
@@ -106,12 +118,12 @@ function oilLamp(g, x, y, u) {   // standing on a surface at y
 function burial(g, u, level, out = 0) {
   vgrad(g, ['#6a6a70', '#a8a098'], 0, 1040);
   hills(g, 960, 40, '#5a5a52', 5); pines(g, 30, 930, 990, 60, 130, '#3a3a34', 4);
-  rect(g, '#4a3a28', 0, 1040, 1080, 880);
+  band(g, '#4a3a28', 1040, 880);
   for (let k = 0; k < 8; k++) { const a = ((u * 0.4 + k / 8) % 1); ell(g, `rgba(${out > 0 ? '190,190,190' : '50,46,50'},${0.55 * (1 - a) * (0.3 + level + out * 0.5)})`, 420 + 60 * Math.sin(k * 2 + u) + a * 120, 880 - a * 700, 60 + a * 110, 44 + a * 80); }
   if (level > 0.02) { fire(g, 420, 1000, 0.62 * level, u); g.globalCompositeOperation = 'lighter'; glowAt(g, 420, 900, 500 * level + 100, '255,120,40', 0.3 * level); g.globalCompositeOperation = 'source-over'; }
   for (const [x, h, lean] of [[390, 250, 0.1], [455, 190, -0.16]]) { g.save(); g.translate(x, 1040); g.rotate(lean); rect(g, '#16100e', -8, -h, 16, h); g.restore(); }   // what is left of the derrick
   const m = 1.25 - 0.5 * level;
-  ell(g, '#3a2c1e', 420, 1066, 250 * m, 130 * m); rect(g, '#4a3a28', 0, 1066, 1080, 60);
+  ell(g, '#3a2c1e', 420, 1066, 250 * m, 130 * m); band(g, '#4a3a28', 1066, 60);
 }
 function label(g, s, x, y, px, col, weight = 700, align = 'left') {
   g.font = `${weight} ${px}px Montserrat, sans-serif`; g.textAlign = align; g.textBaseline = 'alphabetic'; g.fillStyle = col; g.fillText(s, x, y);
@@ -193,22 +205,22 @@ function nightFireBg(g, u, scroll = 0, fireX = 270, groundAt = 0) {   // the bur
   drops(g, fx, 420, u);
   vgrad(g, ['#4a2416', '#1a100c'], 1050, 1920);
   const r = rng(31), gs = scroll + groundAt;
-  for (let i = 0; i < 30; i++) { const x = ((r() * 2400 - gs) % 2400 + 2400) % 2400 - 300; ell(g, '#120a08', x, 1080 + r() * 60, 40 + r() * 90, 6 + r() * 8); }
+  for (let i = 0; i < 30; i++) { const x = ((r() * 2400 - gs) % 2400 + 2400) % 2400 + Math.min(-300, X0 - 100); ell(g, '#120a08', x, 1080 + r() * 60, 40 + r() * 90, 6 + r() * 8); }
   // The ground itself is burning: oil alight in pools, passing at the runner's speed.
-  for (let i = 0; i < 9; i++) { const x = ((r() * 3200 - gs) % 3200 + 3200) % 3200 - 400, w = 90 + r() * 160; ell(g, '#2a0e08', x, 1072, w * 0.7, 9); blaze(g, x, 1074, w, 70 + r() * 120, u, 20 + i, 4); }
+  for (let i = 0; i < 9; i++) { const x = ((r() * 3200 - gs) % 3200 + 3200) % 3200 + Math.min(-400, X0 - 150), w = 90 + r() * 160; ell(g, '#2a0e08', x, 1072, w * 0.7, 9); blaze(g, x, 1074, w, 70 + r() * 120, u, 20 + i, 4); }
   for (let i = 0; i < 60; i++) { const y = 200 + ((r() * 860 - u * 90) % 860 + 860) % 860, x = fx - 300 + r() * 1100 + 60 * Math.sin(u + i); g.fillStyle = `rgba(255,${150 + r() * 80 | 0},60,${0.4 + r() * 0.6})`; g.fillRect(x, y, 3 + r() * 5, 3 + r() * 5); }
 }
 // Fire nearer than the figures, and the light on everything.
 function nightFireFg(g, u, scroll = 0, groundAt = 0) {
   const r = rng(53), gs = (scroll + groundAt) * 1.35;
-  for (let i = 0; i < 5; i++) { const x = ((r() * 3600 - gs) % 3600 + 3600) % 3600 - 500, w = 160 + r() * 200; ell(g, '#1a0806', x, 1262, w * 0.8, 14); blaze(g, x, 1266, w, 130 + r() * 130, u, 40 + i, 4); }
-  g.fillStyle = `rgba(255,110,30,${0.07 + 0.03 * Math.sin(u * 13) + 0.02 * Math.sin(u * 29)})`; g.fillRect(-200, -400, 1500, 2600);
+  for (let i = 0; i < 5; i++) { const x = ((r() * 3600 - gs) % 3600 + 3600) % 3600 + Math.min(-500, X0 - 200), w = 160 + r() * 200; ell(g, '#1a0806', x, 1262, w * 0.8, 14); blaze(g, x, 1266, w, 130 + r() * 130, u, 40 + i, 4); }
+  wash(g, `rgba(255,110,30,${0.07 + 0.03 * Math.sin(u * 13) + 0.02 * Math.sin(u * 29)})`);
 }
 function dayBg(g, sky = ['#8fb6d4', '#cfe0e8'], ground = '#6e6038', seed = 3) {
   vgrad(g, sky, 0, 1000);
   hills(g, 900, 60, '#6a8a6a', seed); pines(g, 40, 860, 960, 60, 140, '#3a5a36', seed + 1);
   hills(g, 990, 20, '#5a7a48', seed + 2);
-  rect(g, ground, 0, 1040, 1080, 880); vgrad(g, [ground, '#3e3420'], 1040, 1920);
+  band(g, ground, 1040, 880); vgrad(g, [ground, '#3e3420'], 1040, 1920);
 }
 function shanty(g, u, out = 1) {   // the workman's shanty: board walls, a window full of fire, a lamp on a crate
   room(g, '#6a4a2c', '#2e2016', 54);
@@ -218,6 +230,7 @@ function shanty(g, u, out = 1) {   // the workman's shanty: board walls, a windo
   rect(g, '#4a3220', 940, 960, 120, 130);
   oilLamp(g, 1000, 960, u);
   for (let i = 0; i < 3; i++) rect(g, '#2a1a10', 90 + i * 40, 560, 12, 160);   // tools on pegs
+  if (land) { rect(g, '#120c0a', -270, 560, 170, 530); rect(g, '#3a2818', 1150, 700, 230, 12); for (const [x, w, h] of [[1170, 40, 60], [1230, 30, 44], [1290, 50, 70]]) rect(g, '#2a2420', x, 700 - h, w, h); }   // the door; a shelf
 }
 function bed(g, x0, x1) {   // a workman's bed: frame and a straw mattress, top at y 955
   rect(g, '#2a1a10', x0, 975, x1 - x0, 26); rect(g, '#2a1a10', x0, 975, 16, 115); rect(g, '#2a1a10', x1 - 16, 975, 16, 115);
@@ -248,7 +261,9 @@ export const SCENES = {
   // A shop: lamp oil sold by the gallon. The shopkeeper pours, the customer pays and goes.
   shop(g, u) {
     room(g, '#6a4a30', '#3a2818', 0);
-    for (let s = 0; s < 3; s++) { rect(g, '#3a2414', 80, 560 + s * 130, 900, 14); for (let i = 0; i < 11; i++) rect(g, ['#8a8a90', '#5a3a2a', '#7a6a4a'][(i + s) % 3], 100 + i * 80, 500 + s * 130, 50, 60); }
+    const sw = land ? X1 - 80 : 900;   // the shelves and the counter run on along the wall in the wide frame
+    if (land) { rect(g, '#2a1a10', -160, 500, 190, 590); rect(g, '#4a3220', -146, 514, 162, 576); ell(g, '#b8862e', -10, 820, 9, 9); }   // the street door
+    for (let s = 0; s < 3; s++) { rect(g, '#3a2414', 80, 560 + s * 130, sw, 14); for (let i = 0; i < (land ? Math.floor(sw / 80) : 11); i++) rect(g, ['#8a8a90', '#5a3a2a', '#7a6a4a'][(i + s) % 3], 100 + i * 80, 500 + s * 130, 50, 60); }
     windowAt(g, 120, 160, 260, 280, '#d8e0d0');
     // The shopkeeper behind the counter pours from a measure into the customer's jug.
     const tilt = smooth((u - 0.6) / 0.6) * (1 - smooth((u - 3.0) / 0.5));
@@ -258,7 +273,7 @@ export const SCENES = {
     g.save(); g.translate(sj.handR[0], sj.handR[1]); g.rotate(-1.4 * tilt); rect(g, '#8a8a90', -70, -20, 60, 80); rect(g, '#6a6a70', -14, -10, 14, 40); g.restore();
     const lip = [sj.handR[0] - 70 * Math.cos(1.4 * tilt) - 20 * Math.sin(1.4 * tilt), sj.handR[1] + 70 * Math.sin(1.4 * tilt) - 20 * Math.cos(1.4 * tilt)];
     if (tilt > 0.7) seg(g, '#3a2a12', 7, lip, [jug[0], jug[1] - 70]);
-    rect(g, '#5a3a22', 480, 900, 560, 190); rect(g, '#6a4628', 470, 888, 580, 18);   // counter
+    rect(g, '#5a3a22', 480, 900, land ? X1 - 480 : 560, 190); rect(g, '#6a4628', 470, 888, land ? X1 - 470 : 580, 18);   // counter
     // The customer: waits, pays, takes the jug and walks out.
     const turn = smooth((u - 5.9) / 0.4), walkT = Math.max(0, u - 6.2), x = 400 - walkT * 170;
     let c = keyed(u, [[0, STAND], [4.0, STAND], [4.4, { ...STAND, lean: 10 }], [5.2, STAND]]);
@@ -278,6 +293,11 @@ export const SCENES = {
   // Drake's well: oil lifted with a kitchen hand pump into a tub.
   pump(g, u) {
     dayBg(g);
+    if (land) {   // the engine house, and the first barrels
+      rect(g, '#6a4e30', 1170, 800, 300, 262); poly(g, '#4a3420', [[1140, 800], [1320, 700], [1500, 800]]); rect(g, '#2a1c12', 1280, 900, 80, 162);
+      for (let x = 1216; x < 1470; x += 46) rect(g, 'rgba(0,0,0,0.12)', x, 800, 3, 262);
+      for (const [x, r] of [[-190, 42], [-95, 46], [-142, 40]]) barrel(g, x, 1068, r);
+    }
     derrick(g, 250, 1060, 700, '#5a4026', 12);
     rect(g, '#5d4329', 0, 1040, 140, 60);
     rect(g, '#4a3420', 470, 1010, 120, 80); ell(g, '#1a120a', 530, 1012, 56, 10);
@@ -290,7 +310,13 @@ export const SCENES = {
   // The writer who checked the arithmetic: works it out, stops, shrugs at the total.
   writer(g, u) {
     room(g, '#4e3e2e', '#2a2018', 0);
-    windowAt(g, 640, 300, 240, 300, '#1a2238');
+    windowAt(g, 640, land ? 500 : 300, 240, land ? 250 : 300, '#1a2238');
+    if (land) {   // his books, and his coat by the door
+      rect(g, '#2e2016', -170, 540, 220, 550);
+      for (let k = 0; k < 4; k++) { rect(g, '#1c140e', -156, 556 + k * 132, 192, 112); for (let i = 0; i < 9; i++) rect(g, ['#6a2e24', '#2e4a5a', '#6a5a2e', '#3a3a40'][(i * 3 + k) % 4], -150 + i * 20, 578 + k * 132 + (i % 3) * 6, 15, 90 - (i % 3) * 6); }
+      seg(g, '#2a1a10', 12, [1120, GY], [1120, 600]); seg(g, '#2a1a10', 10, [1080, GY], [1160, GY]);
+      poly(g, '#1e1e26', [[1120, 640], [1070, 700], [1080, 900], [1155, 900], [1165, 700]]); ell(g, '#1e1e26', 1120, 606, 44, 12); rect(g, '#1e1e26', 1096, 566, 48, 40);
+    }
     table(g, 620, 900, 520);
     rect(g, '#efe4c8', 480, 886, 220, 14); rect(g, '#d8cca8', 588, 884, 4, 16);
     oilLamp(g, 820, 900, u);
@@ -320,7 +346,8 @@ export const SCENES = {
   // A boiler: the fire under it is kept fed with coal.
   stoker(g, u) {
     room(g, '#3a2c24', '#1e1612', 0);
-    rect(g, '#4a4a50', 520, 640, 560, 280); ell(g, '#4a4a50', 520, 780, 70, 140); rect(g, '#2a2a2e', 760, 0, 70, 640);
+    rect(g, '#4a4a50', 520, 640, land ? X1 - 520 : 560, 280); ell(g, '#4a4a50', 520, 780, 70, 140);
+    if (land) { for (let x = 700; x < X1; x += 190) rect(g, '#3e3e44', x, 640, 10, 280); poly(g, '#141012', [[X0, GY], [X0, 860], [-70, 930], [70, GY]]); rect(g, '#2a2018', 60, 950, 16, 140); }   // the boiler runs on; the coal bunker rect(g, '#2a2a2e', 760, 0, 70, 640);
     const fl = 0.8 + 0.2 * Math.sin(u * 9);
     rect(g, '#2a2a2e', 540, 930, 240, 160); rect(g, `rgb(255,${140 * fl | 0},40)`, 590, 960, 140, 90); glowAt(g, 660, 1000, 360, '255,120,40', 0.35 * fl);
     // The engine's flywheel turning beside it.
@@ -332,6 +359,11 @@ export const SCENES = {
   // 1860: a few small wells flowed on their own. Nobody was worried.
   worried(g, u) {
     dayBg(g, ['#9ab8d0', '#e0e4dc'], '#6a5a34', 9);
+    if (land) {   // a tank, more barrels, another rig down the creek
+      derrick(g, -130, 1010, 330, '#6a5238', 6);
+      rect(g, '#5d4329', 1130, 900, 210, 172); for (const y of [930, 990, 1040]) rect(g, '#2a2420', 1126, y, 218, 8);
+      barrel(g, 1010, GY + 4, 46); barrel(g, 1400, GY, 50);
+    }
     derrick(g, 250, 1060, 560, '#5a4026', 10);
     rect(g, '#2a2a2e', 236, 1000, 28, 60);
     const bub = 10 * Math.sin(u * 6);
@@ -353,9 +385,9 @@ export const SCENES = {
   // After supper in the sitting room of the hotel: the war.
   argument(g, u) {
     room(g, '#7a5a3c', '#3a2618', 0);
-    for (let x = 40; x < 1080; x += 70) rect(g, 'rgba(0,0,0,0.07)', x, 0, 24, GY);
-    windowAt(g, 760, 300, 220, 300, '#1a1e36');
-    rect(g, '#3a2414', 120, 380, 200, 150); rect(g, '#b8a888', 140, 400, 160, 110);   // a picture
+    for (let x = from(40, 70); x < X1; x += 70) rect(g, 'rgba(0,0,0,0.07)', x, 0, 24, GY);
+    windowAt(g, 760, land ? 470 : 300, 220, land ? 240 : 300, '#1a1e36');
+    rect(g, '#3a2414', 120, land ? 500 : 380, 200, 150); rect(g, '#b8a888', 140, land ? 520 : 400, 160, 110);   // a picture
     const H = 390;
     // Standing man behind the table, then the table, then the seated men.
     const pound = (t) => Math.exp(-((u - t) ** 2) * 40);
@@ -363,6 +395,11 @@ export const SCENES = {
     const hit = Math.max(pound(2.0), pound(4.6));
     s = { ...s, lean: s.lean + 14 * hit, armR: [lerp(s.armR[0], 70, hit), 10, lerp(s.armR[2], 10, hit)] };
     fig(g, 560, GY, H, s, 'gent1');
+    // The wide frame holds all eight: two more pairs in their chairs, and Dimick by the wall.
+    if (land) for (const [x, dir, who, seed, amt] of [[-200, 1, 'work3', 5, 0.7], [30, -1, 'gent2', 6, 0.4], [1030, 1, 'shop', 7, 0.5], [1250, -1, 'work4', 8, 0.8], [1400, -1, 'dimick', 9, 0.15]]) {
+      chair(g, x, GY, dir);
+      fig(g, 0, 0, H, talk(u, seed, face({ ...SIT, lean: 6 }, dir), amt), who, { hipAt: [x, GY - 0.27 * H] });
+    }
     table(g, 540, 930, 380);
     oilLamp(g, 470, 930, u);
     for (const [x, dir, who, seed, amt] of [[300, 1, 'gent3', 1, 0.9], [790, -1, 'rouse', 2, 0.5]]) {
@@ -376,7 +413,7 @@ export const SCENES = {
   shingles(g, u) {
     vgrad(g, ['#a8c4d8', '#e0e8e4'], 0, 980);
     hills(g, 900, 70, '#5a7a52', 4); pines(g, 50, 880, 980, 70, 150, '#2e4a2a', 6);
-    rect(g, '#3a6a8a', 0, 980, 1080, 330);
+    band(g, '#3a6a8a', 980, 330);
     for (let i = 0; i < 14; i++) { const y = 1000 + i * 22, x = ((i * 137 + u * 60) % 1300) - 200; rect(g, 'rgba(255,255,255,0.25)', x, y, 120 + (i % 3) * 40, 3); }
     vgrad(g, ['#4a5a30', '#2e3420'], 1310, 1920);
     const rx = 260 + u * 28, ry = 1062 + 3 * Math.sin(u * 2);
@@ -394,8 +431,9 @@ export const SCENES = {
   // Everyone runs to see. Everyone but one.
   runout(g, u, c) {
     room(g, '#7a5a3c', '#3a2618', 0);
-    for (let x = 40; x < 1080; x += 70) rect(g, 'rgba(0,0,0,0.07)', x, 0, 24, GY);
-    windowAt(g, 600, 300, 220, 300, '#1a1e36');
+    for (let x = from(40, 70); x < X1; x += 70) rect(g, 'rgba(0,0,0,0.07)', x, 0, 24, GY);
+    windowAt(g, 600, land ? 470 : 300, 220, land ? 240 : 300, '#1a1e36');
+    if (land) { rect(g, '#3a2414', -70, 500, 200, 150); rect(g, '#b8a888', -50, 520, 160, 110); }
     table(g, 470, 930, 300);
     oilLamp(g, 420, 930, u);
     const H = 380, seat = GY - 0.27 * H, stand = GY - hipUp(STAND, H);
@@ -406,7 +444,7 @@ export const SCENES = {
       const k = smooth((u - t0) / 0.35), tr = Math.max(0, u - t0 - 0.3), d = v * ramp(tr, 0.4);
       if (sc === 1) chair(g, x0 - dir * 30 * k, GY, dir);
       const x = x0 + d;
-      if (x > 1250) continue;
+      if (x > offR(1250)) continue;
       const pose = k < 1 ? mix(face({ ...SIT, lean: 6 }, dir), run(0), k) : run(steps(d, Hm, RUN));
       fig(g, 0, 0, Hm, pose, who, { hipAt: [x, lerp(seatY, floor - (pose.air || 0) * Hm - hipUp(pose, Hm), k)] });
     }
@@ -421,7 +459,8 @@ export const SCENES = {
   celebrate(g, u) {
     vgrad(g, ['#2a2440', '#8a4a3a', '#d8864a'], 0, 1040);
     hills(g, 960, 50, '#2a2230', 8); pines(g, 30, 930, 990, 60, 130, '#1e1a24', 9);
-    rect(g, '#2e2018', 0, 1040, 1080, 880);
+    band(g, '#2e2018', 1040, 880);
+    if (land) { derrick(g, 1290, 1010, 300, '#1a1014', 6); derrick(g, -200, 1000, 240, '#1a1014', 5); }
     derrick(g, 250, 1050, 640, '#140c0c', 10);
     rect(g, '#0e0a08', 240, 380, 20, 670);
     for (let k = 0; k < 24; k++) { const q = arc((u + k * 0.13) % 1.4, 0, 1.4, [250, 400], [250 + (k % 2 ? 1 : -1) * (60 + (k * 37) % 180), 1050], 60); if (q) ell(g, '#0e0a08', q[0], q[1], 8, 8); }
@@ -436,8 +475,8 @@ export const SCENES = {
     fig(g, 860, 1060, 360, cheer(u, 3), 'gent2');
     // Men are running for barrels.
     for (const [t0, H, who] of [[4.6, 420, 'work2'], [5.6, 400, 'work4']]) {
-      const tt = u - t0; if (tt < 0) continue;
-      act(g, 'roll_barrel', tt, who, { x: -120, H });
+      const x = offL(-120), tt = u - t0 + (-120 - x) / 260; if (tt < 0) continue;   // in the wide frame they set off sooner, from further out
+      act(g, 'roll_barrel', tt, who, { x, H });
     }
   },
 
@@ -445,7 +484,8 @@ export const SCENES = {
   fog(g, u) {
     vgrad(g, ['#1e1e30', '#5a4a5a', '#8a6a60'], 0, 1040);
     hills(g, 960, 40, '#2a2632', 2); pines(g, 30, 930, 990, 60, 120, '#1e1c26', 3);
-    rect(g, '#2a2420', 0, 1030, 1080, 890);
+    band(g, '#2a2420', 1030, 890);
+    if (land) { derrick(g, 1260, 1000, 330, '#18141a', 6); rect(g, '#18141a', 1010, 940, 150, 80); poly(g, '#18141a', [[990, 940], [1085, 890], [1180, 940]]); }
     derrick(g, 160, 1010, 420, '#141014', 7); rect(g, '#0e0a08', 154, 600, 12, 410);
     for (let i = 0; i < 5; i++) fig(g, 300 + i * 70, 1010, 240, { ...STAND, yaw: -60 + i * 8, lean: 2 * Math.sin(u + i) }, ['work3', 'gent1', 'work4', 'gent2', 'work2'][i]);
     // A fire stamped out with a bucket of water.
@@ -459,7 +499,7 @@ export const SCENES = {
     for (let k = 0; k < 10; k++) { const q = arc(u, 1.3 + k * 0.03, 0.4, [bj.handR[0] + 30, bj.handR[1] + 20], [850 + k * 6, GY], 20); if (q) ell(g, '#b8d8f0', q[0], q[1], 6, 6); }
     // The gas, seen as Dimick describes it: a low fog moving in along the ground.
     const front = -200 + u * 150;
-    for (let i = 0; i < 8; i++) { const x = front - i * 140, y = 1030 + 30 * Math.sin(i * 1.7 + u * 0.6); ell(g, 'rgba(200,205,210,0.22)', x, y, 260, 60); ell(g, 'rgba(200,205,210,0.18)', x + 60, y + 50, 300, 50); }
+    for (let i = 0; i < (land ? 16 : 8); i++) { const x = front - i * 140, y = 1030 + 30 * Math.sin(i * 1.7 + u * 0.6); ell(g, 'rgba(200,205,210,0.22)', x, y, 260, 60); ell(g, 'rgba(200,205,210,0.18)', x + 60, y + 50, 300, 50); }
   },
 
   // Rouse runs for the ravine and throws his papers and wallet clear. c.run: when he starts to run.
@@ -520,10 +560,10 @@ export const SCENES = {
     burial(g, u, 0.55);
     shovel(g, u + 0.4, 'work3', 150, GY, 400, 1, '#3a2c1e', [370, 930]);
     for (const [t0, who, H] of [[-1.3, 'work1', 420], [1.5, 'work4', 400], [4.3, 'work2', 410]]) {
-      const t = u - t0, stop = 640, v = 190, tIn = (1250 - stop) / v;
+      const E = offR(1250), stop = 640, v = 190, tIn = (E - stop) / v, t = u - t0 + (E - 1250) / v;   // from further out in the wide frame, and sooner by as much
       if (t < 0) continue;
       const k = Math.min(t, tIn), tip = smooth((t - tIn - 0.15) / 0.45) * (1 - smooth((t - tIn - 1.3) / 0.4)), back = 150 * ramp(t - tIn - 1.7, 0.4);
-      const x = 1250 - v * k + back, wx = x - 0.5 * H;   // the man, and the wheel ahead of him
+      const x = E - v * k + back, wx = x - 0.5 * H;   // the man, and the wheel ahead of him
       let p = face(walk(steps(v * k - back, H), 14), -1);
       const a = -tip * 0.9, hx = wx + Math.cos(a) * 0.34 * H, hy = GY - 0.07 * H - 0.2 * H + Math.sin(a) * 0.34 * H + (1 - Math.cos(a)) * 0.2 * H;
       p = reach(p, 'R', [hx, hy], x, GY, H); p = reach(p, 'L', [hx + 6, hy + 6], x, GY, H);
@@ -554,13 +594,14 @@ export const SCENES = {
   flowing(g, u) {
     vgrad(g, ['#8a96a4', '#c8ccc8'], 0, 1040);
     hills(g, 960, 40, '#5a6258', 5); pines(g, 24, 930, 990, 60, 130, '#3a4238', 4);
-    rect(g, '#3a3028', 0, 1040, 1080, 880);
+    band(g, '#3a3028', 1040, 880);
     for (const [x, h, lean] of [[200, 210, 0.12], [262, 150, -0.2], [150, 120, 0.3]]) { g.save(); g.translate(x, 1050); g.rotate(lean); rect(g, '#16100e', -7, -h, 14, h); g.restore(); }   // what is left of the derrick
-    ell(g, '#3a2c1e', 330, 1070, 300, 110); rect(g, '#3a3028', 0, 1070, 1080, 60);
+    ell(g, '#3a2c1e', 330, 1070, 300, 110); band(g, '#3a3028', 1070, 60);
     rect(g, '#2a2a2e', 318, 900, 24, 80); rect(g, '#2a2a2e', 318, 900, 150, 22);                       // the pipe, and its spout
     for (let k = 0; k < 9; k++) { const a = (u * 1.6 + k / 9) % 1; ell(g, '#0e0a08', 470 + 26 * a, 912 + a * a * 120, 11, 14); }
     rect(g, '#4a3220', 440, 1030, 330, 26); rect(g, '#0e0a08', 446, 1024, 318, 10);                    // a trough
     barrel(g, 720, GY + 4, 46); barrel(g, 930, 1050, 40); barrel(g, 990, 1056, 40);
+    if (land) { for (let i = 0; i < 7; i++) barrel(g, 1085 + i * 64, 1040, 36, '#7a4e26'); for (let i = 0; i < 6; i++) barrel(g, 1118 + i * 64, 1062, 40); }   // the filled ones, waiting
     const j = fig(g, 600, GY, 410, { ...STAND, yaw: 90, lean: 22, armR: [70, 8, 20 + 10 * Math.sin(u * 3)], armL: [60, 8, 30] }, 'work3');
     rect(g, '#6a6a72', j.handR[0] - 10, j.handR[1], 50, 50);
     if (u < 4.4) act(g, 'roll_barrel', Math.max(0, u - 0.8) * 150 / 260, 'work2', { x: 760, H: 400 });   // a full one rolled away, at a walk
@@ -570,21 +611,22 @@ export const SCENES = {
   gather(g, u) {
     vgrad(g, ['#2a2440', '#8a4a3a', '#d8864a'], 0, 1040);
     hills(g, 960, 50, '#2a2230', 8); pines(g, 30, 930, 990, 60, 130, '#1e1a24', 9);
-    rect(g, '#3a3220', 0, 1040, 1080, 880);
+    band(g, '#3a3220', 1040, 880);
     derrick(g, 170, 1060, 640, '#140c0c', 10); rect(g, '#0e0a08', 160, 390, 20, 680);
     for (let k = 0; k < 24; k++) { const q = arc((u + k * 0.13) % 1.4, 0, 1.4, [170, 410], [170 + (k % 2 ? 1 : -1) * (60 + (k * 37) % 200), 1070], 60); if (q) ell(g, '#0e0a08', q[0], q[1], 8, 8); }
-    const rises = [[430, 150, 44], [690, 170, 60], [935, 140, 40]];
+    const rises = [[430, 150, 44], [690, 170, 60], [935, 140, 40], ...(land ? [[1230, 160, 50], [1490, 150, 42]] : [])];
     const up = (x) => Math.max(0, ...rises.map(([cx, w, h]) => Math.abs(x - cx) < w ? h * Math.cos((x - cx) / w * Math.PI / 2) ** 2 : 0));
     for (const [cx, w, h] of rises) { g.fillStyle = '#4a4028'; g.beginPath(); g.moveTo(cx - w, GY + 10); g.quadraticCurveTo(cx, GY - h * 2 + 10, cx + w, GY + 10); g.fill(); }
     // The oil rising round them.
     const lvl = 34 * smooth(u / 7);
-    rect(g, '#0e0a08', 0, GY + 8 - lvl, 1080, 150 + lvl); vgrad(g, ['#3a3220', '#1e1a12'], GY + 158, 1920); ell(g, '#3a3220', 540, GY + 162, 700, 26); for (let i = 0; i < 6; i++) ell(g, 'rgba(216,134,74,0.25)', 240 + i * 150 + 30 * Math.sin(u + i), GY + 30 - lvl + (i % 3) * 16, 50, 4);
+    band(g, '#0e0a08', GY + 8 - lvl, 150 + lvl); vgrad(g, ['#3a3220', '#1e1a12'], GY + 158, 1920); ell(g, '#3a3220', (X0 + X1) / 2, GY + 162, (X1 - X0) * 0.65, 26); for (let i = 0; i < (land ? 10 : 6); i++) ell(g, 'rgba(216,134,74,0.25)', 240 + i * 150 + 30 * Math.sin(u + i), GY + 30 - lvl + (i % 3) * 16, 50, 4);
     const people = [[400, 'work3', 330, 0, 0], [455, 'gent2', 350, 0, 1], [660, 'work1', 360, 0, 2], [905, 'woman', 330, 0, 3], [960, 'work4', 350, 0, 4],
+      ...(land ? [[1195, 'gent3', 340, 0, 10], [1262, 'shop', 350, 0, 11], [1478, 'work2', 345, 0, 12]] : []),
       [720, 'gent1', 370, 0.2, 5], [690, 'boy', 250, 1.3, 6], [760, 'work2', 380, 2.4, 7], [500, 'gent3', 360, 3.3, 8], [860, 'shop', 350, 4.2, 9]];
     for (const [tx, who, H, t0, i] of people) {
       const y = (x) => GY + 6 - up(x);
       if (!t0) { fig(g, tx, y(tx), H, { ...STAND, yaw: -70, lean: -2 + 2 * Math.sin(u * 1.3 + i), armR: i % 2 ? [120 + 14 * Math.sin(u * 4 + i), 14, 20] : [8, 10, 10], armL: [-4, 10, 10] }, who); continue; }
-      const D = 1250 - tx, T = 1.9 * D / (RUN_V * H / 420), k = clamp01((u - t0) / T), d = D * (1 - (1 - k) ** 2), x = 1250 - d;
+      const E = offR(1250), D = E - tx, T = 1.9 * D / (RUN_V * H / 420), k = clamp01((u - t0) / T), d = D * (1 - (1 - k) ** 2), x = E - d;
       if (u < t0) continue;
       const pose = k < 0.9 ? face(run(steps(d, H, RUN)), -1) : mix(face(run(steps(d, H, RUN)), -1), { ...STAND, yaw: -70, armR: [130, 14, 10], armL: [-4, 10, 10] }, smooth((k - 0.9) / 0.1));
       fig(g, x, y(x), H, pose, who);
@@ -601,7 +643,7 @@ export const SCENES = {
     for (const [t0, dir, H, y, who, fallAt] of men) {
       const tt = u - t0; if (tt < 0) continue;
       const v = RUN_V * H / 420, stop = fallAt ? fallAt - t0 : 1e9, d = v * ramp(Math.min(tt, stop), 0.3) + v * coast(tt - stop), x = 540 + dir * (30 + d);
-      if (x < -200 || x > 1280) continue;
+      if (x < X0 - 200 || x > X1 + 200) continue;
       const fl = (seed, sx, sy, w, h) => blaze(g, sx, sy, w, h, u * 1.4 + seed, seed, 3);
       let pose = face({ ...run(steps(d, H, RUN)), armR: [150 + 30 * Math.sin(u * 14 + t0), 20, 30], armL: [130 + 30 * Math.cos(u * 12 + t0), 20, 40] }, dir), hipAt, rot = 0;
       const k = smooth((tt - stop) / 0.45);
@@ -621,11 +663,11 @@ export const SCENES = {
     const H = 300, x0 = 300, V = RUN_V * H / 420, r = 44, top = GY - 3.73 * r;
     const D = V * ramp(c.fall - c.run, 0.4), dist = V * ramp(Math.min(u, c.fall) - c.run, 0.4) + V * coast(u - c.fall, 0.1);
     nightFireBg(g, u, dist * 0.6, -60, 5000);
-    poly(g, '#1a1014', [[0, 880], [1080, 620], [1080, 1100], [0, 1100]]);                              // the foot of the hill behind
+    poly(g, '#1a1014', [[X0, 880 - 0.24 * X0], [X1, 880 - 0.24 * X1], [X1, 1100], [X0, 1100]]);                              // the foot of the hill behind
     pines(g, 14, 760, 860, 90, 150, '#120a0e', 21, dist * 0.5);
-    const gap = x0 + D + 26, base = -dist - 600, n0 = Math.floor((-80 - base) / (2 * r)), gapEnd = gap + 5.4 * r, last = gap + 10.5 * r;
+    const gap = x0 + D + 26, base = -dist - 600, n0 = Math.floor((X0 - 80 - base) / (2 * r)), gapEnd = gap + 5.4 * r, last = gap + 10.5 * r;
     const lit = clamp01((u - c.run + 2) / 2);
-    for (let k = n0; k < n0 + 16; k++) {
+    for (let k = n0; k < n0 + 6 + (X1 - X0) / (2 * r); k++) {
       const cx = base + k * 2 * r, wx = cx + dist;   // wx: where it stands in the world
       if (wx > last) continue;
       if (!(wx > gap - r * 0.4 && wx < gapEnd - r)) barrelHead(g, cx, GY, r, k % 3 ? '#8a5a2c' : '#7a5026');
@@ -664,9 +706,9 @@ export const SCENES = {
       blaze(g, m.neck[0] - 30, m.hip[1], 60, 130 * (1 - smooth((u - 0.4) / 1.4)), u, 4, 2);
       for (let j = 0; j < 4; j++) { const a = (u * 0.7 + j / 4) % 1; ell(g, `rgba(120,110,110,${0.4 * (1 - a)})`, m.neck[0] - 10 + 20 * Math.sin(j + u), m.neck[1] - 30 - a * 220, 24 + a * 40, 18 + a * 30); }
       // Two men come for him with a blanket held between them.
-      const kk = smooth((u - 0.7) / 1.5), ax = lerp(1300, x + 170, kk), bx = lerp(1420, x + 290, kk);
-      const A = fig(g, ax, GY, 410, reach(face(run(steps(1300 - ax, 410, RUN)), -1), 'R', [ax - 70, GY - 250], ax, GY, 410), 'work2');
-      const B = fig(g, bx, GY, 400, reach(face(run(steps(1420 - bx, 400, RUN)), -1), 'R', [bx - 80, GY - 240], bx, GY, 400), 'work3');
+      const kk = smooth((u - 0.7) / 1.5), ax = lerp(offR(1300), x + 170, kk), bx = lerp(offR(1300) + 120, x + 290, kk);
+      const A = fig(g, ax, GY, 410, reach(face(run(steps(offR(1300) - ax, 410, RUN)), -1), 'R', [ax - 70, GY - 250], ax, GY, 410), 'work2');
+      const B = fig(g, bx, GY, 400, reach(face(run(steps(offR(1300) + 120 - bx, 400, RUN)), -1), 'R', [bx - 80, GY - 240], bx, GY, 400), 'work3');
       const over = smooth((u - 2.2) / 0.4);
       g.fillStyle = blanketCol; g.beginPath(); g.moveTo(lerp(A.handR[0], x - 70, over), lerp(A.handR[1], GY - 330, over)); g.lineTo(lerp(B.handR[0], x + 90, over), lerp(B.handR[1], GY - 310, over));
       g.quadraticCurveTo(lerp(B.handR[0], x + 120, over), lerp(B.handR[1] + 170, GY - 60, over), lerp((A.handR[0] + B.handR[0]) / 2 + 30, x + 80, over), lerp(A.handR[1] + 190, GY - 10, over));
@@ -684,16 +726,17 @@ export const SCENES = {
     fire(g, 240, 960, 0.5, u); derrick(g, 240, 955, 200, '#120a0a', 6);
     blaze(g, 400, 962, 110, 150, u, 5, 4); blaze(g, 110, 962, 130, 120, u, 6, 4);
     // The hill behind the well.
-    poly(g, '#1c1016', [[330, 1010], [600, 800], [1080, 330], [1080, 1010]]);
-    for (let i = 0; i < 16; i++) { const k = i / 15, hx = 420 + k * 640 + (i % 3) * 14, hy = 930 - k * 560 + (i % 2) * 40; poly(g, '#120a0e', [[hx, hy - 110], [hx - 30, hy], [hx + 30, hy]]); }
+    poly(g, '#1c1016', [[330, 1010], [600, 800], [X1, 330 - 0.98 * (X1 - 1080)], [X1, 1010]]);
+    for (let i = 0; i < (land ? 30 : 16); i++) { const k = i / 15, hx = 420 + k * 640 + (i % 3) * 14, hy = 930 - k * 560 + (i % 2) * 40; poly(g, '#120a0e', [[hx, hy - 110], [hx - 30, hy], [hx + 30, hy]]); }
+    if (land) { const r = rng(61); for (let i = 0; i < 60; i++) { const hx = 560 + r() * (X1 - 560), top = 800 - 0.98 * (hx - 600), hy = lerp(top + 120, 1000, r()), h = 70 + r() * 70; if (hx > 640) poly(g, i % 3 ? '#150c12' : '#22141a', [[hx, hy - h], [hx - h * 0.28, hy], [hx + h * 0.28, hy]]); } }   // the wooded face of the hill
     const th = c.hill ?? 3.5, tc = Math.max(0, u - th + 0.6), cd = 95 * tc, cx = 560 + cd * 0.76, cy = 838 - cd * 0.66;
-    if (cx < 1120) {
+    if (cx < X1 + 40) {
       const look = Math.sin(tc * 1.4) > 0.86;
       const p = { ...walk(steps(cd, 190, 0.5), 30, 0.5), yaw: 90, armR: [120 + 30 * Math.sin(tc * 7), 14, 30], armL: [110 + 30 * Math.cos(tc * 7), 14, 40], curl: look ? -20 : 10 };
       fig(g, cx, cy, 190, look ? { ...p, twist: 30 } : p, 'gent3', { rot: -30 });
     }
     // The creek, in front.
-    rect(g, '#22140e', 0, 1000, 1080, 40);
+    band(g, '#22140e', 1000, 40);
     vgrad(g, ['#2a2030', '#14101c'], 1030, 1920);
     for (let i = 0; i < 9; i++) ell(g, `rgba(255,${130 + (i % 3) * 30},50,${0.2 + 0.1 * Math.sin(u * 3 + i)})`, 120 + i * 105 + 20 * Math.sin(u * 0.8 + i), 1070 + (i % 4) * 38, 70 - (i % 3) * 14, 5);
     const stop = 4.2, wd = 135 * (Math.min(u, stop) + coast(u - stop, 0.3)), wx = 170 + wd, turn = smooth((u - stop - 0.5) / 0.6);
@@ -701,7 +744,7 @@ export const SCENES = {
     const wp = { ...STAND, yaw: lerp(90, -60, turn), lean: lerp(14, 0, turn), legR: [20 * Math.sin(wd / 28), 6, 14], legL: [-20 * Math.sin(wd / 28), 6, 14],
       armR: [lerp(100 + 20 * Math.sin(wd / 28), 60, turn), 40, lerp(30, 120, turn)], armL: [lerp(100 - 20 * Math.sin(wd / 28), 20, turn), 40, 30] };
     fig(g, 0, 0, 400, wp, 'woman', { hipAt: [wx, 1078 + bob] });
-    g.fillStyle = 'rgba(30,22,36,0.93)'; g.fillRect(0, 1066, 1080, 900);                                // the water she is waist-deep in
+    band(g, 'rgba(30,22,36,0.93)', 1066, 900);                                // the water she is waist-deep in
     for (let j = 0; j < 3; j++) { const a = ((u * 0.9 + j / 3) % 1); g.strokeStyle = `rgba(255,170,110,${0.5 * (1 - a) * (u < stop + 0.5 ? 1 : 0.4)})`; g.lineWidth = 4; g.beginPath(); g.ellipse(wx - 20 * a, 1068, 50 + a * 90, 6 + a * 8, 0, 0, TAU); g.stroke(); }
     for (let i = 0; i < 5; i++) ell(g, `rgba(255,150,60,${0.16 + 0.08 * Math.sin(u * 3 + i)})`, 200 + i * 190 + 20 * Math.sin(u + i), 1120 + (i % 3) * 40, 80, 5);
   },
@@ -714,10 +757,10 @@ export const SCENES = {
     // With c.track the view runs alongside them until the flash; without it they run into a standing view.
     const VREF = 520, pan = c.track ? VREF * (Math.min(u, fl) + coast(u - fl, 0.2)) : 0;
     hills(g, 960, 50, '#2a2230', 8, -pan * 0.08); pines(g, 34, 930, 1000, 70, 150, '#1a1620', 9);
-    rect(g, '#3a3024', 0, 1040, 1080, 880); rect(g, '#4a3e2c', 0, 1070, 1080, 70);
+    band(g, '#3a3024', 1040, 880); band(g, '#4a3e2c', 1070, 70);
     if (c.track) for (let k = 0; k < 14; k++) { const y = 1052 + (k * 37) % 120, f = 0.6 + (y - 1052) / 150; rect(g, 'rgba(20,14,10,0.5)', ((k * 211 + pan * f) % 1500) - 200, y, 90 * f, 6); }
     const r = rng(91), who = ['work1', 'gent2', 'work3', 'woman', 'work4', 'gent1', 'boy', 'work2', 'shop', 'gent3'];
-    const crowd = Array.from({ length: 16 }, (_, i) => ({ xf: 120 + ((i * 7) % 16) * 54 + r() * 30, depth: r(), delay: r() * 0.5, i })).sort((a, b) => a.depth - b.depth);
+    const N = land ? 27 : 16, crowd = Array.from({ length: N }, (_, i) => ({ xf: (land ? 20 : 120) + ((i * 7) % N) * (land ? 58 : 54) + r() * 30, depth: r(), delay: r() * 0.5, i })).sort((a, b) => a.depth - b.depth);
     for (const p of crowd) {
       const H = (p.i % 10 === 6 ? 0.7 : 1) * lerp(250, 410, p.depth), y = lerp(1050, GY + 30, p.depth), v = RUN_V * H / 420, ts = fl + p.delay * 0.4;
       // Running until the flash reaches them; then each stops where he is and recoils from it.
@@ -725,21 +768,22 @@ export const SCENES = {
       if (u < ts) fig(g, x, y, H, face(run(steps(v * tr, H, RUN)), -1), who[p.i % 10]);
       else act(g, 'recoil', u - ts, who[p.i % 10], { x, y, H, mirror: true });
     }
-    if (lit > 0) { g.fillStyle = `rgba(255,120,40,${0.08 * lit + 0.3 * bang})`; g.fillRect(-200, -400, 1500, 2600); }
+    if (lit > 0) { wash(g, `rgba(255,120,40,${0.08 * lit + 0.3 * bang})`); }
   },
 
   // The nineteen. Twelve take their names from the list as they are read; seven have none on it.
   // c.count: when they appear; c.names: when each of ROLL is read; c.seven: the unnamed; c.others: all but Rouse.
   roll(g, u, c) {
-    rect(g, '#16121a', -200, -400, 1500, 2600);
-    glowAt(g, 540, 560, 700, '90,60,60', 0.35);
+    wash(g, '#16121a');
+    const L = land;   // wide: the nineteen on the left, the list beside them
+    glowAt(g, L ? 520 : 540, 560, 700, '90,60,60', 0.35);
     const t0 = c.count ?? -9, names = c.names || [], seven = c.seven ?? 1e9, others = c.others ?? 1e9;
-    const place = (i) => [150 + (i % 10) * 87 + (i >= 10 ? 43 : 0), i < 10 ? 440 : 628];
+    const place = (i) => L ? [130 + (i % 10) * 86 + (i >= 10 ? 43 : 0), i < 10 ? 520 : 762] : [150 + (i % 10) * 87 + (i >= 10 ? 43 : 0), i < 10 ? 440 : 628];
     let named = 0;
     for (let i = 0; i < 19; i++) {
       const [x, y] = place(i), appear = smooth((u - t0 - i * 0.07) / 0.3), n = ROLL_AT.indexOf(i);
       if (appear <= 0) continue;
-      const read = n >= 0 && names[n] !== undefined ? smooth((u - names[n]) / 0.35) : 0, boy = n === 10, H = boy ? 118 : 160;
+      const read = n >= 0 && names[n] !== undefined ? smooth((u - names[n]) / 0.35) : 0, boy = n === 10, H = (boy ? 118 : 160) * (L ? 1.25 : 1);
       const hop = read > 0 && read < 1 ? 0.06 * Math.sin(Math.PI * read) : 0;
       const pose = { ...STAND, yaw: 20 - (i % 5) * 9, air: hop };
       const pulse = n < 0 && u > seven ? 0.35 + 0.25 * Math.sin((u - seven) * 3 + i) : 0;
@@ -750,13 +794,13 @@ export const SCENES = {
     // The list, as it is read.
     names.forEach((t, n) => {
       const k = smooth((u - t) / 0.3); if (k <= 0) return;
-      const slot = n === 11 ? 0 : n + 1, x = slot < 6 ? 104 : 556, y = 722 + (slot % 6) * 74, fresh = u - t < 1.2 && n !== 11;
+      const slot = n === 11 ? 0 : n + 1, x = L ? (slot < 6 ? 1040 : 1450) : slot < 6 ? 104 : 556, y = L ? 226 + (slot % 6) * 100 : 722 + (slot % 6) * 74, fresh = u - t < 1.2 && n !== 11;
       g.globalAlpha = k * (n === 11 && u > others ? 0.55 : 1);
-      label(g, ROLL[n][0], x, y, 37, fresh ? '#ffd23f' : '#f6efe2', 800);
-      if (ROLL[n][1]) label(g, ROLL[n][1], x, y + 30, 24, '#c8c0b6', 600);
+      label(g, ROLL[n][0], x, y, L ? 36 : 37, fresh ? '#ffd23f' : '#f6efe2', 800);
+      if (ROLL[n][1]) label(g, ROLL[n][1], x, y + (L ? 34 : 30), L ? 26 : 24, '#c8c0b6', 600);
       g.globalAlpha = 1;
     });
-    if (u > t0 + 0.4) { g.globalAlpha = smooth((u - t0 - 0.4) / 0.4); label(g, '19', 540, 222, 130, '#ffd23f', 900, 'center'); label(g, 'died of the fire', 540, 264, 34, '#f6efe2', 700, 'center'); g.globalAlpha = 1; }
+    if (u > t0 + 0.4) { g.globalAlpha = smooth((u - t0 - 0.4) / 0.4); label(g, '19', L ? 520 : 540, L ? 236 : 222, L ? 150 : 130, '#ffd23f', 900, 'center'); label(g, 'died of the fire', L ? 520 : 540, L ? 284 : 264, L ? 38 : 34, '#f6efe2', 700, 'center'); g.globalAlpha = 1; }
   },
 
   // Rouse is carried in to the shanty and laid on a workman's bed. Also used, at night outside, for the last line.
@@ -849,8 +893,8 @@ export const SCENES = {
   // More oil than anyone can hold.
   overflow(g, u) {
     dayBg(g, ['#a8bcc8', '#e0e0d8'], '#5a4a30', 11);
-    for (let row = 0; row < 2; row++) for (let i = 0; i < 12; i++) barrel(g, 40 + i * 90 + row * 45, 1010 + row * 20, 34, row ? '#7a4e26' : '#6a4422');
-    rect(g, '#2a2a2e', 0, 830, 560, 24); rect(g, '#2a2a2e', 540, 830, 24, 70);
+    for (let row = 0; row < 2; row++) for (let i = land ? Math.floor((X0 - 130) / 90) : 0; i < (land ? (X1 + 60) / 90 : 12); i++) barrel(g, 40 + i * 90 + row * 45, 1010 + row * 20, 34, row ? '#7a4e26' : '#6a4422');
+    rect(g, '#2a2a2e', X0, 830, 560 - X0, 24); rect(g, '#2a2a2e', 540, 830, 24, 70);
     seg(g, '#1a120a', 14, [552, 900], [552, 980]);
     barrel(g, 552, GY, 54);
     ell(g, '#1a120a', 552, 970, 46, 10);
@@ -865,9 +909,9 @@ export const SCENES = {
   buckets(g, u) {
     vgrad(g, ['#140e1a', '#3a1a16', '#6a2a14'], 0, 1060);
     hills(g, 960, 40, '#1e1418', 6);
-    rect(g, '#22160e', 0, 1050, 1080, 870);
+    band(g, '#22160e', 1050, 870);
     fire(g, 240, 1060, 0.9, u); derrick(g, 240, 1050, 380, '#120a0a', 8);
-    for (const [x, H, who, ph] of [[620, 380, 'work4', 0.6], [770, 390, 'work2', 0.3], [920, 400, 'work1', 0]]) {
+    for (const [x, H, who, ph] of [[620, 380, 'work4', 0.6], [770, 390, 'work2', 0.3], [920, 400, 'work1', 0], ...(land ? [[1070, 385, 'work3', 1.5], [1220, 395, 'gent2', 1.2], [1370, 380, 'shop', 0.9], [1520, 400, 'work4', 0.6]] : [])]) {
       const c = ((u + ph) % 1.8) / 1.8;
       const back = { ...STAND, yaw: -90, lean: 6, armR: [-20, 10, 30], armL: [-10, 10, 40] }, fling = { ...STAND, yaw: -90, lean: 24, armR: [110, 10, 0], armL: [100, 10, 10] };
       const p = c < 0.6 ? mix(fling, back, smooth(c / 0.6)) : mix(back, fling, smooth((c - 0.6) / 0.25));
@@ -903,7 +947,7 @@ export const SCENES = {
     rect(g, '#d8d4cc', 60, 560, 960, 420); rect(g, '#5a6470', 40, 540, 1000, 30);
     for (let i = 0; i < 7; i++) rect(g, '#7aa8c8', 110 + i * 130, 640, 80, 110);
     rect(g, '#5a6470', 470, 820, 140, 160);
-    rect(g, '#6a9a48', 0, 980, 1080, 940); rect(g, '#c8bca0', 0, 1060, 1080, 60);
+    band(g, '#6a9a48', 980, 940); band(g, '#c8bca0', 1060, 60);
     pines(g, 6, 980, 990, 120, 180, '#3a6a34', 12);
     const x = 140 + u * 70, ph = steps(u * 70, 410);
     // Wheelchair and the person in it, pushed by a carer.
@@ -922,12 +966,35 @@ export const SCENES = {
   },
 };
 
-// Draw scene `name` at shot time u into a W x H frame: scaled up 1.2x about the middle, ground line at y 1200.
-export function draw2d(g, name, u, c, W, H) {
-  g.save(); g.scale(W / 1080, H / 1920); g.translate(540, 1200); g.scale(1.2, 1.2); g.translate(-540, -GY);
+// Draw scene `name` at shot time u into a W x H frame. Portrait: scaled up 1.2x about the middle, ground line at y 1200.
+// Landscape: through the scene's own window in LANDVIEW ({ s: scale, cx: the scene x at the middle of the frame, gy: where
+// the ground line sits, as a fraction of the frame height }; a function of (u, c) pans or pushes in). The default is the
+// portrait picture's top four fifths with more to either side.
+const WIDE = { s: 0.844, cx: 540, gy: 0.78 };
+let land = false;   // scenes stage themselves differently for the wide frame where they need to
+export function draw2d(g, name, u, c = {}, W, H) {
+  g.save();
+  land = W > H;
+  if (land) {
+    const v = { ...WIDE, ...(typeof LANDVIEW[name] === 'function' ? LANDVIEW[name](u, c) : LANDVIEW[name]) }, k = v.s * H / 1080;
+    X0 = v.cx - W / 2 / k; X1 = v.cx + W / 2 / k;
+    g.translate(W / 2, H * v.gy); g.scale(k, k); g.translate(-v.cx, -GY);
+  } else {
+    X0 = 0; X1 = 1080;
+    g.scale(W / 1080, H / 1920); g.translate(540, 1200); g.scale(1.2, 1.2); g.translate(-540, -GY);
+  }
   SCENES[name](g, u, c || {});
   g.restore();
 }
+const LANDVIEW = {
+  shop: { s: 1.3, cx: 520 }, pump: { s: 1.05, cx: 600 }, writer: { s: 1.35, cx: 510 }, rush: { s: 1.05, cx: 560 }, stoker: { s: 1.3, cx: 560 },
+  worried: { s: 1.15, cx: 620 }, celebrate: { s: 1.05, cx: 560 }, argument: { s: 1.1, cx: 590 }, runout: { s: 1.2, cx: 640 }, gather: { s: 1.0, cx: 700 },
+  fog: { s: 1.05, cx: 540 }, candle: { s: 0.95, cx: 540 }, tiers: { s: 1.0, cx: 560 }, blanket: { s: 1.05, cx: 620 }, flee: { s: 0.9, cx: 600 },
+  rouserun: { s: 1.05, cx: 600 }, falls: { s: 1.05, cx: 600 }, drag: { s: 1.1, cx: 640 }, stillcoming: { s: 1.0, cx: 740 },
+  roll: { s: 1, cx: 960, gy: GY / 1080 },   // laid out on the wide frame itself
+  spoon: { s: 1.15, cx: 540 }, bury: { s: 1.05, cx: 500 }, barrow: { s: 1.05, cx: 500 }, smother: { s: 1.05, cx: 500 }, flowing: { s: 1.1, cx: 600 },
+  overflow: { s: 1.1, cx: 600 }, buckets: { s: 1.05, cx: 660 }, gentlemen: { s: 1.05, cx: 640 }, named: { s: 1.2, cx: 520 },
+};
 
 // Two men carry Rouse, lying face up between them, along the floor from x0 to x1, then lay him down by tEnd.
 function carry(g, u, x0, x1, tEnd, speed = 1, who = 'rouse', blanket = null, lift = 1) {

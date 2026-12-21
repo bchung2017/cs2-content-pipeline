@@ -10,8 +10,11 @@ import { buildShot as rouseLong } from './rouse_long.js';
 const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama, rouse_long: rouseLong };
 const params = new URLSearchParams(location.search);
 
-const W = 1080, H = 1920;
+// Portrait by default; ?land renders the same film 1920 x 1080.
+const LAND = params.has('land');
+const W = LAND ? 1920 : 1080, H = LAND ? 1080 : 1920;
 const canvas = document.getElementById('c');
+if (LAND) Object.assign(canvas.style, params.has('capture') ? { width: `${W}px`, height: `${H}px` } : { width: '100vw', height: 'auto', aspectRatio: '16 / 9' });
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(W, H, false);

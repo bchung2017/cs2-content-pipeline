@@ -15,6 +15,7 @@ import { statues, claim, claimBox, clear, scatter, GEO, forest, clutter, birds, 
 
 export const FPS = 30;
 const CAPTION_Y = 0.68;   // every shot keeps its subject above this line
+const CAPTION_K = 0.85;   // caption size in landscape, against portrait
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -31,7 +32,17 @@ function box(parent, material, w, h, d, x, y, z) {
   parent.add(m);
   return m;
 }
-function view(aspect, far = 3000) { return new THREE.PerspectiveCamera(FOV, aspect, 0.1, far); }
+// A landscape frame shows the top BAND of the portrait frame at the same lens, and more to either side: whatever a
+// shot keeps above the caption line in portrait, it keeps above it here (0.68 of the portrait height is 0.85 of this one).
+const BAND = 0.8;
+// A set's `crop` moves that window for a shot that needs it: [top, tall], the frame's top edge and its height as
+// fractions of the portrait frame (the default is [0, BAND]).
+let LAND = false, ASPECT = 1;   // set when the film is built
+function widen(camera, aspect, top = 0, tall = BAND) {
+  if (aspect > 1) { const h = tall / BAND; camera.aspect = aspect * BAND; camera.setViewOffset(aspect, 1 / BAND, aspect * (1 - h) / 2, top / BAND, aspect * h, h); }
+  return camera;
+}
+function view(aspect, far = 3000) { return widen(new THREE.PerspectiveCamera(FOV, aspect, 0.1, far), aspect); }
 // Camera at distance d from target, from direction (yaw, pitch); the target sits `rise` of the half-height above centre,
 // so subjects land high in the frame, clear of the captions.
 let LAST = null;   // the last orbit, so the film can re-frame the same subject from another angle
@@ -107,11 +118,12 @@ function tag(scene, rows, h = 0.05, cy = 0) {
   s.h = h;
   return s;
 }
+const TAG_K = 1.25;   // labels in the wide frame: larger against the scene, so they stay readable at its smaller scale
 function fit(tags, camera) {
   for (const s of tags) {
     if (!s.visible) continue;
     const d = camera.position.distanceTo(s.getWorldPosition(new THREE.Vector3()));
-    const hh = s.h * 2 * d * Math.tan((camera.fov / 2) * Math.PI / 180);
+    const hh = s.h * (LAND ? TAG_K : 1) * 2 * d * Math.tan((camera.fov / 2) * Math.PI / 180);
     s.scale.set(hh * 4, hh, 1);
   }
 }
@@ -224,7 +236,7 @@ function lampSet(aspect, gltf) {
       const push = smooth(u / dur);
       if (key === 'close') orbit(camera, V(0, 1.6, 0), lerp(8.5, 7, push), 0.25, 0.2, 0.3);
       else if (key === 'reader') orbit(camera, V(0, 2.6, -2.2), lerp(11, 10, push), -0.3, 0.12, 0.3);
-      else orbit(camera, V(0, 1.2, 0), lerp(17, 15.5, push), 0.05 * Math.sin(u * 0.2), 0.55, 0.3);
+      else orbit(camera, V(0, 1.2, 0), lerp(18.5, 17, push), 0.05 * Math.sin(u * 0.2), 0.55, 0.12);
       fit(tags, camera);
     },
   };
@@ -238,13 +250,14 @@ function sectionSet(aspect, cue, gltf) {
   const sun = new THREE.DirectionalLight(0xffe0b0, 1.2); sun.position.set(20, 40, 30); scene.add(sun);
   const rand = rng(69);
   const DRAKE = 34.75, DEEP = 80;
+  const SW = aspect > 1 ? 2.2 : 1;   // the wide frame sees past the ends of the portrait slab: the ground and what is in it run on
   const layers = [[0, -3, 0x5a4330], [-3, -14, 0x7a5a3a], [-14, -31, 0x4b4450], [-31, -37.5, 0x3a2a1c], [-37.5, -74, 0x544c58], [-74, -86, 0x2c2018], [-86, -110, 0x3d3640]];
   for (const [a, b, c] of layers) {
-    box(scene, basic(c), 140, a - b, 8, 0, (a + b) / 2, -4);
-    for (let i = 0; i < 4; i++) box(scene, basic(new THREE.Color(c).multiplyScalar(1.18).getHex()), 140, 0.25, 0.02, 0, lerp(a, b, 0.2 + 0.2 * i + rand() * 0.1), 0.01);
+    box(scene, basic(c), 140 * SW, a - b, 8, 0, (a + b) / 2, -4);
+    for (let i = 0; i < 4; i++) box(scene, basic(new THREE.Color(c).multiplyScalar(1.18).getHex()), 140 * SW, 0.25, 0.02, 0, lerp(a, b, 0.2 + 0.2 * i + rand() * 0.1), 0.01);
   }
-  box(scene, flat(0x4a5a2e), 140, 0.4, 8, 0, 0.2, -4);
-  const surface = new THREE.Mesh(new THREE.PlaneGeometry(400, 300), flat(0x3e4a28));
+  box(scene, flat(0x4a5a2e), 140 * SW, 0.4, 8, 0, 0.2, -4);
+  const surface = new THREE.Mesh(new THREE.PlaneGeometry(400 * SW, 300), flat(0x3e4a28));
   surface.rotation.x = -Math.PI / 2; surface.position.set(0, 0.39, -154);
   scene.add(surface);
   const rig = derrick(); rig.scale.setScalar(0.5); rig.position.set(0, 0.4, -2.5); scene.add(rig);
@@ -259,9 +272,9 @@ function sectionSet(aspect, cue, gltf) {
   const oil = box(scene, basic(0x1d1208), 0.5, 1, 0.12, 0, 0, 0.1);
   const geo = facetedBlob(rand, 0);
   // Bubbles: gas dissolved in the oil sands. Few and still in Drake's sand; many in the deep one.
-  const bubbles = Array.from({ length: 230 }, (_, i) => {
-    const deep = i >= 50;
-    return { deep, x: (rand() - 0.5) * (deep ? 120 : 70), y: deep ? -75.5 - rand() * 9 : -32 - rand() * 4.6, size: 0.22 + rand() * 0.25, off: rand() * 4, wob: rand() * 6 };
+  const bubbles = Array.from({ length: Math.round(230 * SW) }, (_, i) => {
+    const deep = i % 230 >= 50;
+    return { deep, x: (rand() - 0.5) * (deep ? 120 : 70) * SW, y: deep ? -75.5 - rand() * 9 : -32 - rand() * 4.6, size: 0.22 + rand() * 0.25, off: rand() * 4, wob: rand() * 6 };
   });
   const updateBubbles = blobSet(scene, bubbles.length, geo, (i, t, o) => {
     const p = bubbles[i];
@@ -302,10 +315,10 @@ function sectionSet(aspect, cue, gltf) {
     o.color.setRGB(0.85, 0.9, 0.78);
   }, { transparent: true, opacity: 0.25, depthWrite: false });
 
-  forest(scene, 90, (r) => { const x = (r() - 0.5) * 160, z = -8 - r() * 90; return Math.abs(x) < 10 && z > -20 ? null : [x, z]; }, { size: [4, 9], seed: 59 });
+  forest(scene, Math.round(90 * SW), (r) => { const x = (r() - 0.5) * 160 * SW, z = -8 - r() * 90; return Math.abs(x) < 10 && z > -20 ? null : [x, z]; }, { size: [4, 9], seed: 59 });
   const surfaceGroup = new THREE.Group(); surfaceGroup.position.y = 0.4; scene.add(surfaceGroup);
   claimBox(surfaceGroup, 0, -2.5, 2.6, 2.6); claimBox(surfaceGroup, -5.5, -3.5, 3.2, 2.6); claimBox(surfaceGroup, 2.4, 0.3, 4, 1.6);   // rig, shed, pump and tub
-  clutter(surfaceGroup, (r) => [(r() - 0.5) * 120, -0.5 - r() * 40], { rocks: 40, tufts: 260, bushes: 20, scale: 1.4, seed: 60 });
+  clutter(surfaceGroup, (r) => [(r() - 0.5) * 120 * SW, -0.5 - r() * 40], { rocks: Math.round(40 * SW), tufts: Math.round(260 * SW), bushes: Math.round(20 * SW), scale: 1.4, seed: 60 });
   statues(gltf, surfaceGroup, [
     { at: [-3, -1.5], turn: 0.4, clip: 'Idle_Talking_Loop', t: 1.1, scale: 1.64 },
     { at: [-4.6, -1.2], turn: -0.6, clip: 'Idle_Loop', t: 0.3, scale: 1.64, hat: 0.2 },
@@ -528,7 +541,11 @@ function valleySet(aspect, cue, gltf) {
       else if (key === 'street' || key === 'street2') {
         const z = Z0 + 30 - 18 * push;
         orbit(camera, V(roadX(z) - 1, 2.5, z), lerp(26, 22, push), 0.35, 0.14, 0.3);
-      } else if (key === 'gushers') orbit(camera, V((wells[60].p.x + wells[69].p.x) / 2, 0, (wells[60].p.z + wells[69].p.z) / 2), lerp(200, 180, push), 0, 0.7, 0);
+      } else if (key === 'gushers') {
+        // The two big wells: one above the other in a tall frame, side by side in a wide one.
+        const a = wells[60].p, b = wells[69].p;
+        orbit(camera, V((a.x + b.x) / 2, 0, (a.z + b.z) / 2), lerp(200, 180, push), LAND ? Math.atan2(a.z - b.z, b.x - a.x) : 0, LAND ? 0.95 : 0.7, LAND ? 0.1 : 0);
+      }
       else if (key === 'creek' || key === 'creekafter') orbit(camera, V(0, 0, lerp(-150, -330, push)), 380, 0.05, 0.75, 0.2);
       else orbit(camera, V(0, 0, lerp(-120, -220, push)), 360, -0.1, 0.6, 0.2);   // fires, wide
       fit(big, camera);
@@ -1192,7 +1209,7 @@ function countySet(aspect, gltf) {
   tags[0].position.set(-8, 9, 0); tags[1].position.set(0, 14, -22); tags[2].position.set(0, 9, -14);
   return {
     scene, camera,
-    update(T, key, u, dur) {
+    update(T, key, u, dur, o) {
       const rise = key === 'farm' ? 0 : key === 'home' ? smooth((u - 0.6) / 2) : 1;
       home.scale.set(1, Math.max(0.001, rise), 1);
       home.visible = rise > 0.001;
@@ -1200,7 +1217,7 @@ function countySet(aspect, gltf) {
       today.visible = key === 'today';
       tags[0].visible = key === 'farm' && u > 0.6;
       tags[1].visible = key === 'home' && u > 2.4;
-      tags[2].visible = key === 'today' && u > 0.8;
+      tags[2].visible = key === 'today' && u > 0.8 && !(o && o.bare);
       updateClouds(T); updateBirds(T); then(T, key !== 'today'); now(T, key === 'today');
       const push = smooth(u / dur);
       if (key === 'today') orbit(camera, V(0, 3, -10), lerp(92, 84, push), -0.35 + 0.15 * push, 0.32, 0.3);
@@ -1261,7 +1278,7 @@ function mapSet(aspect, cue) {
       }
       well.scale.setScalar(1 + 0.15 * Math.sin(T * 5));
       const push = smooth(u / dur);
-      if (key === 'east') orbit(camera, V(8.3, 0, 5), lerp(47, 43, push), 0.04, 1.0, 0.1);
+      if (key === 'east') orbit(camera, V(LAND ? 6.3 : 8.3, 0, 5), lerp(47, 43, push), 0.04, 1.0, 0.1);
       else orbit(camera, V(0.5, 0, 6), lerp(66, 60, push), 0.0, 1.15, 0.1);
       fit(tags, camera);
     },
@@ -1345,6 +1362,7 @@ function toll(g, W, H, u, cueOlder, cueNames, T, alpha) {
 }
 
 export async function buildShot(aspect) {
+  LAND = aspect > 1; ASPECT = aspect;
   const tl = await fetch('./src/rouse_long_timeline.json').then((r) => r.json());
   // Film time at which a phrase of the script is spoken; with `word`, the first word after it that starts with `word`.
   const find = (p) => {
@@ -1411,11 +1429,16 @@ export async function buildShot(aspect) {
   };
   for (const [set, d] of [[lamp, 'room'], [section, 'flat'], [yard, 'out'], [bottle, 'room'], [valley, 'air'], [fire, 'out'], [after, 'out'],
     [will, 'flat'], [shanty, 'room'], [barrel, 'room'], [county, 'out'], [map, 'flat'], [book, 'flat']]) set.drone = DRONE[d];
+  valley.presets = (key) => LAND && key === 'gushers' ? [{ k: 1, dy: 0, dp: 0 }, { k: 0.88, dy: 0.12, dp: 0.03 }, { k: 1.08, dy: -0.12, dp: 0.03 }, { k: 0.92, dy: -0.08, dp: 0 }] : null;   // keep the two wells level
+  lamp.crop = (key) => key === 'fuels' ? [-0.03, BAND] : null;   // room for the price over the lamp
+  bottle.crop = [0.01, 0.66];
+  map.crop = (key) => key === 'wide' ? [0.03, 0.7] : null;
+  will.crop = (key) => key === 'clause' ? [0, 0.66] : [0.02, 0.615];   // a tall sheet in a wide frame: come in on what is written
   hotel.drone = (key) => key === 'outside' ? DRONE.out : DRONE.room;
   fire.drone = (key) => ['quiet', 'gusher', 'arrive', 'crowd', 'acre', 'column', 'creekside'].includes(key) ? DRONE.out : DRONE.flat;   // never a low pass through the flames
   yard.drone = (key) => key === 'pump' ? DRONE.room : DRONE.out;   // the pump close-up: a tight move, clear of the derrick's legs
   const stacks = barrelStacks(aspect);
-  const stackSet = { scene: stacks.scene, camera: stacks.camera, update(T, key, u) { stacks.update(Math.min(3.99, u * 0.9)); } };
+  const stackSet = { scene: stacks.scene, camera: stacks.camera, crop: [0.09, 1.01], update(T, key, u) { stacks.update(Math.min(3.99, u * 0.9)); } };
   const lampCue = { whale: at('In the 1850s', 'Whale'), camphene: at('In the 1850s', 'camphene'), coal: at('In the 1850s', 'coal.'),
     rock: at('Then someone works out', 'black'), rockPrice: at('For the same') };
   const barrelCue = { barrel: at('The wooden barrel'), oil: at('The container was worth') };
@@ -1530,7 +1553,7 @@ export async function buildShot(aspect) {
     [cut('And on one evening'), TWO, 'roll', { count: cut('And on one evening') + 0.1, names: rollCue.names.map((_, i) => at('And on one evening', 'Twelve') + i * 0.05), seven: at('And on one evening', 'Seven') }],
     [cut('One more clause'), will, 'clause'],
     [cut('Rouse does not name them'), TWO, 'gentlemen', { smith: at('Rouse does not name them', 'Uriah'), wheeler: at('Rouse does not name them', 'E.') }],
-    [cut('The will was proved'), county, 'today'],
+    [cut('The will was proved'), county, 'today', { bare: true }],   // the sum goes up over this one
     [cut('And the two men who carried'), TWO, 'named', { names: at('And the two men who carried') + 0.2, shake: at('A hundred dollars each') }],
   ];
   globalThis.CUTS_DEBUG = CUTS.map(([t, set, key]) => [t, Object.entries({ lamp, section, yard, bottle, valley, hotel, fire, after, will, shanty, barrel, county, stackSet, map, book }).find(([, v]) => v === set)?.[0] || '2d', key]);
@@ -1583,7 +1606,7 @@ export async function buildShot(aspect) {
     [word('He lives four hours'), word('A woman wades') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['He lives 4 hours', CREAM, 64, 900]], a)],
     [word('Henry Rouse is within'), word('He runs for a ravine') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.1, [['Henry Rouse', GOLD, 72, 900], ['20 feet from the well']], a)],
     [word('Behind them the well', 'under'), word('Dimick says the roar') - 0.1, (g, W, H, a, u, T) => card(g, W, H, 0.5, 0.08, [['Smoke: 100 feet higher', CREAM, 52, 900], ['burning oil falling in arcs', CREAM, 46]], a, T > word('Burning drops fly') ? 2 : 1)],
-    [word('An older account'), word('Some die in the fire') - 0.1, (g, W, H, a) => card(g, W, H, 0.5, 0.5, [['15 in an older account (1865)', CREAM, 50, 900]], a)],
+    [word('An older account'), word('Some die in the fire') - 0.1, (g, W, H, a) => card(g, W, H, LAND ? 1.13 : 0.5, LAND ? 0.4 : 0.5, [['15 in an older account (1865)', CREAM, 50, 900]], a)],
     [word('Eight or ten more'), word('And he is sure of one') - 0.2, (g, W, H, a, u, T) => T < word('Of the eight men who')
       ? card(g, W, H, 0.5, 0.1, [['8 or 10 more', GOLD, 80, 900], ['maimed or disfigured for life']], a)
       : card(g, W, H, 0.5, 0.1, [['8 men in the room', CREAM, 60, 900], ['1 not hurt', GOLD, 76, 900]], a, T > word('Of the eight men who', 'Dimick') ? 2 : 1)],
@@ -1614,10 +1637,11 @@ export async function buildShot(aspect) {
       CUR = set.is2d ? { name: key, start, cues: times } : null;
       if (set.camera.fov !== FOV && set.camera.isPerspectiveCamera) { set.camera.fov = FOV; set.camera.updateProjectionMatrix(); }
       LAST = null;
+      if (LAND && set.camera.isPerspectiveCamera) widen(set.camera, ASPECT, ...((typeof set.crop === 'function' ? set.crop(key) : set.crop) || []));
       set.update(T, key, T - start, end - start, times);
       if (LAST && (v > 0 || drone)) {
         let { target, d, yaw, pitch, rise } = LAST;
-        if (v > 0) { const P = (key === 'clause' ? CLAUSE : set.presets || PRESETS)[v % 4]; d *= P.k; yaw += P.dy; pitch += P.dp; }
+        if (v > 0) { const P = (key === 'clause' ? CLAUSE : (typeof set.presets === 'function' ? set.presets(key) : set.presets) || PRESETS)[v % 4]; d *= P.k; yaw += P.dy; pitch += P.dp; }
         if (drone) {
           const D = typeof set.drone === 'function' ? set.drone(key) : set.drone;
           const t0 = SHOTS[i][0], t1 = i + 1 < SHOTS.length ? SHOTS[i + 1][0] : tl.duration, s = smooth((T - t0) / (t1 - t0));
@@ -1637,17 +1661,23 @@ export async function buildShot(aspect) {
         const cues = CUR.cues ? Object.fromEntries(Object.entries(CUR.cues).map(([k, t]) => [k, k === 'zoom' ? t : rel(t)])) : {};
         draw2d(g, CUR.name, T - CUR.start, cues, W, H);
       }
+      // Cards and counters are laid out on the portrait frame; in landscape that frame sits in the middle, scaled to the band.
+      const land = W > H, k = land ? H / (1920 * BAND) : 1;
+      g.save();
+      if (land) { g.translate(W / 2 - 540 * k, 0); g.scale(k, k); }
       for (const [a, b, draw] of OVER) {
         if (T < a || T > b) continue;
         const alpha = smooth((T - a) / 0.3) * (1 - smooth((T - (b - 0.3)) / 0.3));
-        draw(g, W, H, alpha, T - a, T);
+        draw(g, land ? 1080 : W, land ? 1920 : H, alpha, T - a, T);
       }
+      g.restore();
       // A white flash at ignition; black at the start and the end.
       const flash = T > S[6] ? 0.85 * clamp01(1 - (T - S[6]) / 0.15) : 0;
       if (flash > 0) { g.fillStyle = `rgba(255,244,214,${flash})`; g.fillRect(0, 0, W, H); }
       const black = Math.max(1 - smooth(T / 0.6), smooth((T - (tl.duration - 2.2)) / 1.8));
       if (black > 0) { g.fillStyle = `rgba(0,0,0,${black})`; g.fillRect(0, 0, W, H); }
-      drawCaptions(g, T, W, H, tl.captions, CAPTION_Y);
+      if (land) { g.save(); g.translate(W / 2, H * CAPTION_Y / BAND); g.scale(CAPTION_K, CAPTION_K); drawCaptions(g, T, 0, 0, tl.captions, 0); g.restore(); }
+      else drawCaptions(g, T, W, H, tl.captions, CAPTION_Y);
     },
   };
   return film;

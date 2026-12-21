@@ -86,6 +86,10 @@ Rules set by the operator:
   (trees, rocks, grass, smoke, birds).
 - No on-screen stand-ins for text (dashes for handwriting read as fake). Show real words or show nothing.
 - Captions sit at 68% of frame height; keep every shot's subject above that line.
+- Landscape (`node render.cjs --shot rouse_long --land`, 1920 x 1080) is the same film, not a second one: a wide frame shows
+  the top four-fifths of the portrait frame at the same lens with more to either side, so captions sit at 85% of its height.
+  A 3D set that needs another window sets `crop`; a 2D scene has its window in `LANDVIEW` (`src/rouse_2d.js`) and its extra
+  dressing behind `land`. Frame for portrait first, then check the wide frame.
 - Lock the script before generating narration. Scripts live in `three_studio/scripts/` with their sources and
   single-source flags; state only what a source there supports.
 - Check renders with a few contact sheets, not frame by frame. No multi-agent research workflows unless asked.
