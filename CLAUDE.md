@@ -63,6 +63,8 @@ raw coordinates. 80–100 words, two or three causal beats.
 
 Low-poly three.js films rendered headlessly (`node render.cjs --shot <name>`), narrated through ElevenLabs.
 The 15 s film (`src/film.js`, sample in `three_studio/samples/`) is published and final; don't change it.
+The 15 s fire short (`--shot fire_short`, sample `samples/rouse_fire_15s.mp4`) is an edit of the long film, not a film of its own:
+`src/fire_short.json` places the long film's sentences and pictures, and `fire_short_audio.py mix` cuts its sound. It generates nothing.
 
 Rules set by the operator:
 

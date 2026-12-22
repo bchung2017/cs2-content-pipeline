@@ -1,0 +1,28 @@
+{
+ "duration": 15,
+ "voice": [
+  { "at": 0.08, "say": "Oil comes out of a six-inch pipe", "words": 14 },
+  { "at": 3.34, "say": "Fifty yards away" },
+  { "at": 5.90, "say": "Then the gas reaches the boiler" },
+  { "at": 7.78, "say": "An acre of ground goes up at once", "words": 8 },
+  { "at": 11.40, "say": "Nineteen people die" },
+  { "at": 13.45, "say": "The well burns for three days" }
+ ],
+ "picture": [
+  { "at": 0, "from": ["Oil comes out of a six-inch pipe", -0.09] },
+  { "at": 3.22, "from": ["Fifty yards away", -0.12] },
+  { "at": 5.78, "from": ["Then the gas reaches the boiler", -0.12] },
+  { "at": 7.66, "from": ["An acre of ground goes up at once", -0.12] },
+  { "at": 9.90, "from": ["So are the people", 0.37] },
+  { "at": 11.35, "from": ["Nineteen people die", 0.2] },
+  { "at": 13.4, "from": ["The well burns for three days", 0.012] }
+ ],
+ "sound": [
+  { "play": "gusher", "from": 2.0, "at": 0, "to": 3.5, "vol": 0.35 },
+  { "play": "clock", "at": 3.2, "to": 7.8, "vol": 0.3 },
+  { "play": "explosion", "at": 7.78, "vol": 0.9 },
+  { "play": "fire", "at": 8.8, "to": 11.45, "vol": 0.32 },
+  { "play": "fire", "at": 11.25, "to": 13.5, "vol": 0.1 },
+  { "play": "fire", "at": 13.3, "to": 15, "vol": 0.26 }
+ ]
+}

@@ -13,6 +13,7 @@ import { buildShot as barrelStacks } from './barrel_stacks.js';
 import { claim, claimBox, clear, scatter, GEO, forest, clutter, birds, puffs, clouds } from './long_kit.js';
 
 export const FPS = 30;
+export { card, CREAM, GOLD, CAPTION_Y };
 const CAPTION_Y = 0.68;   // every shot keeps its subject above this line
 const CAPTION_K = 0.85;   // caption size in landscape, against portrait
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -1642,7 +1643,9 @@ export async function buildShot(aspect) {
       film.scene = set.scene; film.camera = set.camera;
       globalThis.VIEW_DEBUG = film;   // the set on screen, for the void check
     },
-    overlay(g, T, W, H) {
+    timeline: tl,
+    // `captions`: another list than the film's own, for an edit of it (fire_short.js).
+    overlay(g, T, W, H, captions = tl.captions) {
       if (CUR) {
         g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
         const rel = (t) => Array.isArray(t) ? t.map(rel) : t - CUR.start;
@@ -1665,8 +1668,8 @@ export async function buildShot(aspect) {
       if (flash > 0) { g.fillStyle = `rgba(255,244,214,${flash})`; g.fillRect(0, 0, W, H); }
       const black = Math.max(1 - smooth(T / 0.6), smooth((T - (tl.duration - 2.2)) / 1.8));
       if (black > 0) { g.fillStyle = `rgba(0,0,0,${black})`; g.fillRect(0, 0, W, H); }
-      if (land) { g.save(); g.translate(W / 2, H * CAPTION_Y / BAND); g.scale(CAPTION_K, CAPTION_K); drawCaptions(g, T, 0, 0, tl.captions, 0); g.restore(); }
-      else drawCaptions(g, T, W, H, tl.captions, CAPTION_Y);
+      if (land) { g.save(); g.translate(W / 2, H * CAPTION_Y / BAND); g.scale(CAPTION_K, CAPTION_K); drawCaptions(g, T, 0, 0, captions, 0); g.restore(); }
+      else drawCaptions(g, T, W, H, captions, CAPTION_Y);
     },
   };
   return film;

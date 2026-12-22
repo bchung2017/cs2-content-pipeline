@@ -6,8 +6,9 @@ import { buildShot as barrelStacks } from './barrel_stacks.js';
 import { buildShot as film } from './film.js';
 import { buildShot as drama } from './drama.js';
 import { buildShot as rouseLong } from './rouse_long.js';
+import { buildShot as fireShort } from './fire_short.js';
 
-const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama, rouse_long: rouseLong };
+const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama, rouse_long: rouseLong, fire_short: fireShort };
 const params = new URLSearchParams(location.search);
 
 // Portrait by default; ?land renders the same film 1920 x 1080.
