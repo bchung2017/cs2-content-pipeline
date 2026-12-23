@@ -1,6 +1,7 @@
 # The Rouse fire: titles, descriptions, thumbnails
 
-Thumbnails are drawn by `node rouse_thumbs.cjs` into this folder. Everything stated here is in `scripts/rouse_long.md`.
+Thumbnails are drawn by `node rouse_thumbs.cjs` into this folder. Everything stated here is in `scripts/rouse_long.md`,
+except where a note says otherwise.
 
 ## Long film (`samples/rouse_long_land.mp4`, 8:48, 16:9)
 
@@ -44,7 +45,10 @@ American Oil & Gas Historical Society
 
 Thumbnail: `rouse_fire_15s_thumb.jpg` (1080 x 1920).
 
-Title: **The Boiler Nobody Put Out**
+Title: **How 1 Lamp Killed 19 People**
+
+The title and the thumbnail ("ONE LIT LAMP") say lamp on the operator's decision. No source in the script names a lamp: the
+narration, the description below and Henry 1873 say a boiler, and Beers 1865 supposes a cigar.
 
 Description:
 

@@ -1,6 +1,6 @@
 // Thumbnails for the Rouse films, drawn from the films' own 2D scenes (src/rouse_2d.js).   node rouse_thumbs.cjs
 //   publish/rouse_long_land_thumb.jpg  1920 x 1080: the same derrick cut down the middle, flowing on the left, burning on the right
-//   publish/rouse_fire_15s_thumb.jpg   1080 x 1920: the burning well under a three-word headline
+//   publish/rouse_fire_15s_thumb.jpg   1080 x 1920: the burning well under a three-word headline ("lamp" is the operator's word; the script says boiler)
 // The formats are from reference/thumbnail_formats (2: split reality, 11: caps banner).
 const fs = require('node:fs');
 const path = require('node:path');
@@ -55,7 +55,7 @@ const { chromium } = require('playwright');
     draw2d(s, 'arcs', 7.2, { dur: 11.5 }, 1080, 1920);
     s.restore();
     shade(s, 0, 0, 1080, 900, 0.85);
-    text(s, 'ONE LIT', 540, 330, 222, CREAM); text(s, 'BOILER', 540, 580, 234, GOLD);
+    text(s, 'ONE LIT', 540, 310, 222, CREAM); text(s, 'LAMP', 540, 590, 296, GOLD);
     return [long, short].map((c) => c.toDataURL('image/jpeg', 0.92).split(',')[1]);
   });
   const dir = path.join(__dirname, 'publish');
