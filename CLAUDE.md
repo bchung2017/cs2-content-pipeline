@@ -65,6 +65,8 @@ Low-poly three.js films rendered headlessly (`node render.cjs --shot <name>`), n
 The 15 s film (`src/film.js`, sample in `three_studio/samples/`) is published and final; don't change it.
 The 15 s fire short (`--shot fire_short`, sample `samples/rouse_fire_15s.mp4`) is an edit of the long film, not a film of its own:
 `src/fire_short.json` places the long film's sentences and pictures, and `fire_short_audio.py mix` cuts its sound. It generates nothing.
+Thumbnails, titles and descriptions for posting live in `three_studio/publish/` (`node rouse_thumbs.cjs` draws the thumbnails from the
+films' own 2D scenes). The operator's reference for thumbnail formats is `three_studio/reference/thumbnail_formats/` (screenshots and a digest).
 
 Rules set by the operator:
 

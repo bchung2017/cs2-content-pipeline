@@ -1299,4 +1299,9 @@ function carry(g, u, x0, x1, tEnd, speed = 1, who = 'rouse', blanket = null, lif
     fig(g, x, GY, H, p, who);
   }
 }
+// A scene in a wide frame W x H: its scale there, and where a scene point lands (stills built from scenes: rouse_thumbs.cjs).
+export const wideView = (name, W, H, u = 0, c = {}) => {
+  const v = { ...WIDE, ...(typeof LANDVIEW[name] === 'function' ? LANDVIEW[name](u, c) : LANDVIEW[name]) }, k = v.s * H / 1080;
+  return { k, at: (x, y) => [W / 2 + k * (x - v.cx), H * v.gy + k * (y - GY)] };
+};
 export const GAIT = { walk, run, steps, WALK, RUN, wield, crouch, digAt };
