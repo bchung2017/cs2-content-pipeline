@@ -17,16 +17,16 @@ On April 17, 1861, a well on Oil Creek, Pennsylvania began to flow by itself: an
 This is the story of that evening: why the first flowing wells were so dangerous, what happened on that acre of ground, and the will Henry Rouse dictated in the five hours he had left. Most of it comes from George Dimick, Rouse's clerk, who was a hundred yards away when the well went up.
 
 0:00 Two thousand barrels to two million
-0:16 A lamp
+0:15 A lamp
 0:48 The first well
-1:14 The rush
-1:44 What is in the rock
-2:21 April 17, 1861
+1:13 The rush
+1:43 What is in the rock
+2:20 April 17, 1861
 4:17 The fire
-5:55 Nineteen
-6:44 Three days
-7:17 Two million barrels
-8:10 The price
+5:54 Nineteen
+6:43 Three days
+7:16 Two million barrels
+8:09 The price
 
 Nineteen dead is Dimick's count; another early account says fifteen.
 
