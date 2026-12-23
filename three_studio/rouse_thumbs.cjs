@@ -47,7 +47,7 @@ const { chromium } = require('playwright');
     shade(g, 0, 0, 1920, 420, 0.7);
     g.fillStyle = CREAM; g.fillRect(X - 4, 0, 8, 1080);
     text(g, '3,000', 480, 130, 190, GOLD); text(g, 'BARRELS A DAY', 480, 290, 84, CREAM);
-    text(g, '18 MIN', 1440, 130, 190, CREAM); text(g, 'LATER', 1440, 290, 84, CREAM);
+    text(g, 'AT A', 1440, 95, 84, CREAM); text(g, 'PRICE', 1440, 250, 190, CREAM);
 
     // The fire short, 9:16: the scene as the film frames it, closer.
     const [short, s] = canvas(1080, 1920);

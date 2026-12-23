@@ -6,9 +6,11 @@ Thumbnails are drawn by `node rouse_thumbs.cjs` into this folder. Everything sta
 
 Thumbnail: `rouse_long_land_thumb.jpg` (1920 x 1080).
 
-Title: **The Oil Well That Killed 19**
+Title: **How Oil 1,000x'd in Two Years**
 
 Description:
+
+In 1859 America produced about two thousand barrels of oil. In 1861, two million. This is how, and what it cost.
 
 On April 17, 1861, a well on Oil Creek, Pennsylvania began to flow by itself: an estimated 3,000 barrels of oil a day, when the best well in the valley that week made twenty. People came running to look. About eighteen minutes later the gas that came up with the oil reached a boiler that was still lit, fifty yards away.
 
