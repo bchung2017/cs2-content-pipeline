@@ -1,5 +1,5 @@
 // Renders the shot to out/rouse_fire.mp4: steps the page one frame at a time in headless Chromium and pipes the
-// frames to ffmpeg.   node render.cjs [--shot film|rouse_fire|barrel_stacks|rouse_long|fire_short] [--out out/<shot>.mp4] [--stills 20,54,60,90,149]
+// frames to ffmpeg.   node render.cjs [--shot film|rouse_fire|barrel_stacks|rouse_long|fire_short|rouse_ch1..5] [--out out/<shot>.mp4] [--stills 20,54,60,90,149]
 //   [--from N --to M]: only frames N to M-1, for rendering a long film in parallel parts.
 //   [--land]: 1920 x 1080 instead of 1080 x 1920 (shots that take the frame's shape: rouse_long).
 const { spawn } = require('node:child_process');

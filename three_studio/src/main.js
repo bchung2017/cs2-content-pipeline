@@ -7,8 +7,10 @@ import { buildShot as film } from './film.js';
 import { buildShot as drama } from './drama.js';
 import { buildShot as rouseLong } from './rouse_long.js';
 import { buildShot as fireShort } from './fire_short.js';
+import { chapter } from './rouse_chapters.js';
 
 const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama, rouse_long: rouseLong, fire_short: fireShort };
+for (let n = 1; n <= 5; n++) SHOTS[`rouse_ch${n}`] = chapter(n - 1);
 const params = new URLSearchParams(location.search);
 
 // Portrait by default; ?land renders the same film 1920 x 1080.

@@ -1,0 +1,10 @@
+{
+  "tail": 1.0,
+  "chapters": [
+    { "name": "The lamp and the gas", "sections": [0, 4] },
+    { "name": "April 17, 1861", "sections": [4, 5] },
+    { "name": "The fire", "sections": [5, 7] },
+    { "name": "Nineteen", "sections": [7, 9] },
+    { "name": "Two million barrels", "sections": [9, 11] }
+  ]
+}

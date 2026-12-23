@@ -232,12 +232,11 @@ def timeline(estimate=False):
     print('duration', out['duration'], 'sections', section_starts)
 
 
-def mix(land=False):
-    sfx = '_land' if land else ''
-    tl = json.load(open(TIMELINE))
+def sound(tl):
+    """The body's sound for ffmpeg: the inputs that follow input 0, and a filter graph that ends in [a]."""
     assert not tl['estimate'], 'timeline is an estimate: run gen and timeline first'
     L, S, D = tl['lines'], tl['sections'], tl['duration']
-    ins, parts, names = ['-i', f'{HERE}/out/rouse_long{sfx}.mp4'], [], []
+    ins, parts, names = [], [], []
     def add(file, chain, loop=False):
         nonlocal ins
         ins += (['-stream_loop', '-1'] if loop else []) + ['-i', f'{A}/{file}.mp3']
@@ -263,9 +262,16 @@ def mix(land=False):
     bed('birds', cue['out'], S[9], 0.2)
     bed('creek', S[9], S[10], 0.22)
     bed('birds', S[10], D, 0.2)
-    graph = '; '.join(parts) + f"; {''.join(names)}amix=inputs={len(names)}:normalize=0,apad,afade=t=out:st={D - 1.5:.2f}:d=1.5,alimiter=limit=0.95[a]"
+    return ins, '; '.join(parts) + f"; {''.join(names)}amix=inputs={len(names)}:normalize=0,apad,afade=t=out:st={D - 1.5:.2f}:d=1.5,alimiter=limit=0.95[a]"
+
+
+def mix(land=False):
+    sfx = '_land' if land else ''
+    tl = json.load(open(TIMELINE))
+    D = tl['duration']
+    ins, graph = sound(tl)
     body = f'{HERE}/out/rouse_long{sfx}_body.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', graph, '-map', '0:v', '-map', '[a]',
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{HERE}/out/rouse_long{sfx}.mp4', *ins, '-filter_complex', graph, '-map', '0:v', '-map', '[a]',
                     '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', str(D), body], check=True)
     # The cold open, unchanged, then the body. Both are 1080x1920 (or 1920x1080 with --land) at 30 fps; re-encode once so the join is clean.
     if land:
