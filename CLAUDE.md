@@ -117,6 +117,7 @@ Rules set by the operator:
 - Lock the script before generating narration. Scripts live in `three_studio/scripts/` with their sources and
   single-source flags; state only what a source there supports.
 - Check renders with a few contact sheets, not frame by frame. No multi-agent research workflows unless asked.
+- Read `three_studio/eye-test.md` before staging, animating or cutting, and check every contact sheet against it. A new critique from the operator goes into that file the day it is made.
 - Only final videos go in `three_studio/samples/`; everything else stays in the git-ignored `out/`.
 - Don't mention how the videos are made in titles or descriptions.
 
