@@ -6,7 +6,7 @@ Thumbnails are drawn by `node rouse_thumbs.cjs` into this folder. Everything sta
 
 Thumbnail: `rouse_long_land_thumb.jpg` (1920 x 1080).
 
-Title: **The First Great Gusher Killed 19**
+Title: **The Oil Well That Killed 19**
 
 Description:
 
