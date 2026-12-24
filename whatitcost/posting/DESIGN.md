@@ -107,13 +107,31 @@ wrong post costs the channel.
 One line per run to the operator: lead, platform, `scheduled` / `live` / `stopped` + reason, links. The same lines
 appear on the research stage's review page from `result.json`.
 
-## Later
+## Later: triggered from the Render service
 
-- YouTube Data API once audited: upload and schedule unattended (`videos.insert` private with `publishAt`), keep the
-  browser only for pinning (no pin endpoint found).
-- TikTok Content Posting API once audited; until then this stage covers it.
-- Stage-3 checks on the rendered video before approval (loudness, black or frozen frames, captions vs facts) belong to
-  the post-production evaluation pinned earlier.
+Target: the hosted service decides a post is due and the post happens, without a person starting it.
+
+What the Claude API offers: the Messages API's MCP connector (beta `mcp-client-2025-11-20`) calls tools on a remote MCP
+server. Per the docs it supports tool calls only, and the server "must be publicly exposed through HTTP" (Streamable
+HTTP or SSE); local servers can't be connected directly. The desktop app's control of the laptop's browser is not an MCP
+server the API can call (as far as I know), so "the same MCP" means running a separate one on the laptop.
+
+Options, in the order I'd take them:
+
+1. **Pull, not push (recommended next step).** The Render service marks a post due in the ledger. The laptop's own
+   scheduled agent checks for due posts every N minutes and runs the v1 flow. No inbound connection to the laptop, no
+   new credential, and the Render service never drives a browser.
+2. **A narrow MCP server on the laptop, reached by the API.** Exposes two or three tools (`post_status`, `run_post(lead_id)`),
+   never general browser control; the laptop runs the fixed v1 flow when called. Needs a tunnel to the laptop with a bearer
+   token (`authorization_token`), and that token then lets its holder trigger posts, so it lives only in Render's secrets.
+   Anthropic lists an "MCP tunnels" feature that may avoid opening a public endpoint; not checked yet.
+3. **No laptop at all.** YouTube Data API from the Render service once the audit passes; browser only for pinning.
+
+Never: an MCP server that hands the API general control of the signed-in browser. A leaked token or a prompt injected
+by a page would then control the channel.
+
+Also later: TikTok's Content Posting API once audited, and checks on the rendered video before approval (loudness,
+black or frozen frames, captions against facts) from the post-production evaluation pinned earlier.
 
 ## Open
 
