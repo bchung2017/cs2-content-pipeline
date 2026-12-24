@@ -1,22 +1,26 @@
 # Posting, v1: local
 
-Stage 3. An agent on the operator's laptop posts approved videos through the operator's own browser session. It
-publishes exactly what was approved, generates nothing, and stops at anything unexpected. The platform APIs are a later
+Stage 3. A script on the operator's laptop posts approved videos through the operator's own browser session. It makes
+no model calls: fixed steps, fixed selectors, the same run every time. It publishes exactly what was approved,
+generates nothing, and stops at anything unexpected. The platform APIs are a later
 upgrade once their audits pass (weeks, no published timeline); this version needs no audit.
 
 Status: design. Nothing here is built or tested.
 
 ## Where it runs
 
-- The agent is a Claude Code cloud session (this one, or a scheduled one) linked to the operator's laptop through
-  Remote Control. The laptop shares one folder, a clone of this repo, and the session drives the browser on the laptop
-  (the desktop app's built-in browser, or computer use) with the operator's own signed-in YouTube and TikTok sessions.
-- Needs on the laptop: awake, the Claude desktop app running with Remote Control on and the folder shared, signed in to
-  both platforms in the browser the agent drives. The operator approves the link once per session.
-- A run starts with `git pull` in the shared folder. One run posts at most one video per platform.
-- No passwords, cookies or tokens are stored by this stage. The browser's own signed-in session is the only credential.
-- Unverified until the first supervised run: whether a scheduled cloud session can attach to the laptop on its own, or
-  needs the operator to approve each attach. If it needs approval, a run is "operator taps approve, agent does the rest".
+- `posting/run.py` on the laptop, started by the laptop's scheduler (launchd or cron) every 15 minutes. It drives a
+  headed Chromium through Playwright, using a persistent browser profile kept only on the laptop and signed in once by
+  hand to YouTube and TikTok. No agent and no model call at run time.
+- A run starts with `git pull`. It posts only what is due and at most one video per platform per run.
+- No passwords, cookies or tokens are stored by this stage beyond that browser profile. The profile never leaves the
+  laptop and is never committed.
+- Each platform is a fixed step list (`posting/youtube.py`, `posting/tiktok.py`): go to this URL, wait for this
+  selector, fill this field from `post.json`, click this button. Selectors live in one file per platform so a Studio
+  redesign is a one-file fix.
+- Needs on the laptop: awake, lid open or on power with sleep off, the profile still signed in.
+- Claude's part is build time only: writing the step lists from the first supervised run, and fixing a selector when a
+  run stops on a changed page. A broken selector stops the run; it is never guessed around at run time.
 
 ## The queue is the repo
 
@@ -62,7 +66,7 @@ Rules:
   passed `script.check` and was approved with the script.
 - Sources are appended to the description by code from the brief's `## Sources`, in a fixed format.
 - `made_for_kids`, `altered_content` and the TikTok AI label are the operator's answers, set once in a config and copied
-  in; the agent never decides them. (Platforms ask both at upload. Whether a narrated animation needs a synthetic-content
+  in; the script never decides them. (Platforms ask both at upload. Whether a narrated animation needs a synthetic-content
   label is the operator's call against each platform's current wording; it is not the same as saying how the video is
   made in its text, which CLAUDE.md rules out.)
 - Limits are checked against each platform's current limits, kept in one table in `package.py`.
@@ -109,26 +113,15 @@ appear on the research stage's review page from `result.json`.
 
 ## Later: triggered from the Render service
 
-Target: the hosted service decides a post is due and the post happens, without a person starting it.
+Pull, not push. The Render service marks a post due in the ledger (`approved`, `publish_at`). The laptop's scheduled
+script asks the Render service for due posts over HTTPS with a read-only token, runs the fixed flow, and reports the
+result back. No inbound connection to the laptop, no model in the loop, and the Render service never drives a browser.
 
-What the Claude API offers: the Messages API's MCP connector (beta `mcp-client-2025-11-20`) calls tools on a remote MCP
-server. Per the docs it supports tool calls only, and the server "must be publicly exposed through HTTP" (Streamable
-HTTP or SSE); local servers can't be connected directly. The desktop app's control of the laptop's browser is not an MCP
-server the API can call (as far as I know), so "the same MCP" means running a separate one on the laptop.
+Not used: a Claude agent driving the browser, and the API's MCP connector. Both put a model call (tokens, and
+non-determinism) on every post for work a fixed script does.
 
-Options, in the order I'd take them:
-
-1. **Pull, not push (recommended next step).** The Render service marks a post due in the ledger. The laptop's own
-   scheduled agent checks for due posts every N minutes and runs the v1 flow. No inbound connection to the laptop, no
-   new credential, and the Render service never drives a browser.
-2. **A narrow MCP server on the laptop, reached by the API.** Exposes two or three tools (`post_status`, `run_post(lead_id)`),
-   never general browser control; the laptop runs the fixed v1 flow when called. Needs a tunnel to the laptop with a bearer
-   token (`authorization_token`), and that token then lets its holder trigger posts, so it lives only in Render's secrets.
-   Anthropic lists an "MCP tunnels" feature that may avoid opening a public endpoint; not checked yet.
-3. **No laptop at all.** YouTube Data API from the Render service once the audit passes; browser only for pinning.
-
-Never: an MCP server that hands the API general control of the signed-in browser. A leaked token or a prompt injected
-by a page would then control the channel.
+The step after that is no laptop: YouTube Data API from the Render service once the audit passes, the script kept
+only for what the API can't do (pinning the comment).
 
 Also later: TikTok's Content Posting API once audited, and checks on the rendered video before approval (loudness,
 black or frozen frames, captions against facts) from the post-production evaluation pinned earlier.
