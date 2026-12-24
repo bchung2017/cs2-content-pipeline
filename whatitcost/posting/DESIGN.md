@@ -8,11 +8,15 @@ Status: design. Nothing here is built or tested.
 
 ## Where it runs
 
-- The operator's laptop, awake, with the Claude desktop app open and signed in to YouTube and TikTok in the browser the
-  agent drives (Claude in Chrome, or computer use).
-- A scheduled task on that laptop starts one run per slot. One run posts at most one video per platform.
-- The laptop holds a clone of this repo. A run starts with `git pull`.
+- The agent is a Claude Code cloud session (this one, or a scheduled one) linked to the operator's laptop through
+  Remote Control. The laptop shares one folder, a clone of this repo, and the session drives the browser on the laptop
+  (the desktop app's built-in browser, or computer use) with the operator's own signed-in YouTube and TikTok sessions.
+- Needs on the laptop: awake, the Claude desktop app running with Remote Control on and the folder shared, signed in to
+  both platforms in the browser the agent drives. The operator approves the link once per session.
+- A run starts with `git pull` in the shared folder. One run posts at most one video per platform.
 - No passwords, cookies or tokens are stored by this stage. The browser's own signed-in session is the only credential.
+- Unverified until the first supervised run: whether a scheduled cloud session can attach to the laptop on its own, or
+  needs the operator to approve each attach. If it needs approval, a run is "operator taps approve, agent does the rest".
 
 ## The queue is the repo
 
