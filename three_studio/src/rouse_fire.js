@@ -123,7 +123,7 @@ function hills(rand) {
   return group;
 }
 
-function derrick() {
+export function derrick() {
   const group = new THREE.Group();
   const wood = new THREE.MeshLambertMaterial({ color: 0x7a5632, flatShading: true });
   const H = 11, base = 2.3, top = 0.55, levels = 5;

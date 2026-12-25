@@ -61,7 +61,7 @@ export function actor(gltf, scene, { hat = 0.1, material = INK } = {}) {
   };
 
   const self = {
-    root, bones, attach,
+    root, bones, attach, coat: [chest, skirt],
     // pose('Walk_Loop', t) or, to blend, pose('Walk_Loop', t, 'Idle_Loop', t, 0.3)
     pose(name, time, name2, time2, k = 0) {
       for (const key in actions) actions[key].setEffectiveWeight(0);

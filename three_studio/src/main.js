@@ -5,12 +5,19 @@ import { buildShot as rouseFire } from './rouse_fire.js';
 import { buildShot as barrelStacks } from './barrel_stacks.js';
 import { buildShot as film } from './film.js';
 import { buildShot as drama } from './drama.js';
+import { buildShot as rouseLong } from './rouse_long.js';
+import { buildShot as fireShort } from './fire_short.js';
+import { chapter } from './rouse_chapters.js';
 
-const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama };
+const SHOTS = { rouse_fire: rouseFire, barrel_stacks: barrelStacks, film, drama, rouse_long: rouseLong, fire_short: fireShort };
+for (let n = 1; n <= 5; n++) SHOTS[`rouse_ch${n}`] = chapter(n - 1);
 const params = new URLSearchParams(location.search);
 
-const W = 1080, H = 1920;
+// Portrait by default; ?land renders the same film 1920 x 1080.
+const LAND = params.has('land');
+const W = LAND ? 1920 : 1080, H = LAND ? 1080 : 1920;
 const canvas = document.getElementById('c');
+if (LAND) Object.assign(canvas.style, params.has('capture') ? { width: `${W}px`, height: `${H}px` } : { width: '100vw', height: 'auto', aspectRatio: '16 / 9' });
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(W, H, false);
