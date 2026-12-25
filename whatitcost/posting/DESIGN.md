@@ -119,7 +119,7 @@ Every step in a step list has a name (`yt.upload.title`), and a stop writes `pos
   network call).
 - `run.log`: one line per step with timing, so a stop at step 14 shows steps 1 to 13 passed.
 
-Stops are sorted into kinds so the panel can say what to do:
+Stops are sorted into kinds so the dashboard can say what to do:
 
 | Kind | Meaning | Operator does |
 |---|---|---|
@@ -130,30 +130,56 @@ Stops are sorted into kinds so the panel can say what to do:
 | `duplicate` | already posted for this lead | nothing |
 | `crash` | anything else | read `trace.zip` |
 
-A `readback` stop means something may already be live and wrong, so it is the one kind the panel shows in red until
+A `readback` stop means something may already be live and wrong, so it is the one kind the dashboard shows in red until
 the operator dismisses it.
 
-## Control panel (LAN)
+## Two machines on the LAN
 
-A small web page served by the laptop on the home network, to run and watch posting from a phone without getting up.
+The poster machine posts; a separate dashboard, on whatever machine the operator sits at, controls and watches it.
+They talk over the home network only: no port forwarding, no tunnel, nothing reachable from the internet.
 
-- `posting/panel.py`, a Flask app started by the same scheduler, bound to the laptop's LAN address on one port
-  (e.g. `http://<laptop>.local:8765`). Not reachable from the internet: no port forwarding, no tunnel.
-- Shows: the queue (due, scheduled, live, stopped), the next scheduled run, the last run per platform with its
-  `run.log`, and for a stop its kind, step name, message and `page.png` inline. The trace and DOM are downloadable.
-- Buttons: run now (one lead, one platform), pause and resume the scheduler, dismiss a stop, open the
-  browser on the laptop's screen at the stopped page.
-- The runner and the panel share one lock file: a run started from the panel and a scheduled run never overlap.
-- Anyone on the same Wi-Fi can reach the port, and a button posts to the channel, so every request needs a token
-  (a long random value set once on the laptop, stored as a cookie on the phone after first entry). Buttons send it in
-  a header, so a web page in another tab can't trigger a post by submitting a form. Guest or public Wi-Fi: the panel
-  doesn't start (it binds only when the laptop is on a network the operator listed).
-- Notification: the laptop shows a desktop notification on every stop; the panel shows the same thing. A phone push
-  needs a service outside the LAN and is left for later.
+### Poster daemon (`posting/postd.py`, on the poster machine)
+
+Owns the scheduler, the browser profile and the run lock. Starts at login; runs the scheduled checks itself. Exposes a
+JSON API on one LAN port and nothing else (no pages):
+
+| Call | Does |
+|---|---|
+| `GET /status` | paused or running, current run (lead, platform, step n of N, step name), next scheduled check, poster commit |
+| `GET /queue` | each post: due, scheduled, live, stopped (+ kind) |
+| `GET /runs?lead=` | past runs with their result |
+| `GET /runs/<id>/<file>` | `error.json`, `run.log`, `page.png`, `page.html`, `trace.zip` |
+| `GET /events` | server-sent events: one per step started, passed or stopped, so the dashboard updates live |
+| `POST /run` | `{lead_id, platform}`: run now; refused if a run holds the lock |
+| `POST /pause`, `POST /resume` | the scheduler |
+| `POST /dismiss` | `{run_id}`: clear a stop |
+| `POST /show` | bring the browser window to the front at the stopped page, on the poster's own screen |
+
+Every call needs `Authorization: Bearer <token>`: anyone on the Wi-Fi can reach the port and a `POST /run` posts to
+the channel. The token is a long random value made once on the poster and entered once in the dashboard's config.
+The daemon binds only on networks the operator listed (home Wi-Fi), so it goes quiet on guest or public Wi-Fi.
+
+### Dashboard (`posting/dashboard/`, on the operator's machine)
+
+A standalone Flask app run locally (`http://localhost:8766`), matching the rest of the stack. It holds the poster's
+address (`poster.local:8765`, or a fixed IP) and the token in a local config file, and calls the daemon from the server
+side, so the token never sits in browser JavaScript and the daemon needs no CORS.
+
+- Queue view: every post with status, publish time, and its links once scheduled.
+- Live run: the step list with a tick per passed step, from `/events`.
+- Stop view: kind, step name, expected vs found, message, `page.png` inline, `run.log`; download trace and DOM.
+  `readback` stops stay red until dismissed.
+- Buttons: run now, pause/resume, dismiss, show on poster.
+- Poster unreachable: a banner saying so (and since when), not an empty page.
+- Notifications: a desktop notification on the dashboard machine for every stop (it listens on `/events`). The poster
+  also shows one locally. Phone push needs a service outside the LAN; later.
+
+Later the dashboard can list more than one poster, and the Render service can take the daemon's place as the source
+of what is due; the API stays the same.
 
 ## Report
 
-One line per run: lead, platform, `scheduled` / `live` / `stopped` + kind and step, links. Shown on the panel, and
+One line per run: lead, platform, `scheduled` / `live` / `stopped` + kind and step, links. Shown on the dashboard, and
 from `result.json` on the research stage's review page.
 
 ## Later: triggered from the Render service
