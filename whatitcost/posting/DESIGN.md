@@ -34,7 +34,8 @@ posts/<lead_id>/
 The videos themselves stay where production puts them (`three_studio/samples/`); `post.json` names them by path and
 SHA-256, so a re-rendered file that was not approved is refused.
 
-A post is due when `approved` exists and `result.json` does not, or `result.json` says `stopped`. Oldest approval first.
+A post is due on a platform when `approved` exists and `result.json` has no entry for that platform. Oldest approval
+first. A stopped post is not due again until the operator dismisses the stop: no automatic retries.
 
 ## post.json
 
@@ -44,6 +45,7 @@ fit is an error for the operator, never rewritten.
 ```json
 {
   "lead_id": "rouse-1861",
+  "brief": "briefs/rouse-1861.md",
   "brief_sha": "…",
   "long": {"file": "three_studio/samples/rouse_long_land.mp4", "sha256": "…"},
   "short": {"file": "three_studio/samples/oil_1861_15s.mp4", "sha256": "…"},
@@ -157,7 +159,8 @@ JSON API on one LAN port and nothing else (no pages):
 
 Every call needs `Authorization: Bearer <token>`: anyone on the Wi-Fi can reach the port and a `POST /run` posts to
 the channel. The token is a long random value made once on the poster and entered once in the dashboard's config.
-The daemon binds only on networks the operator listed (home Wi-Fi), so it goes quiet on guest or public Wi-Fi.
+The daemon binds only to the one LAN address set in `local.json` (never `0.0.0.0`), so on another network, where the
+laptop has a different address, it doesn't start.
 
 ### Dashboard (`posting/dashboard/`, on the operator's machine)
 
@@ -196,6 +199,30 @@ only for what the API can't do (pinning the comment).
 
 Also later: TikTok's Content Posting API once audited, and checks on the rendered video before approval (loudness,
 black or frozen frames, captions against facts) from the post-production evaluation pinned earlier.
+
+## Setup
+
+Same repo on both machines. Poster:
+
+```
+pip install -r whatitcost/posting/requirements.txt && playwright install chromium
+python -m whatitcost.posting.config init 192.168.1.20      # this machine's LAN address; prints the token
+python -m whatitcost.posting.postd                          # then sign in to YouTube and TikTok once in its window
+```
+
+Dashboard machine:
+
+```
+pip install Flask requests
+python -m whatitcost.posting.config join http://192.168.1.20:8765 <token>
+python -m whatitcost.posting.dashboard.app                  # http://localhost:8766
+```
+
+`local.json` holds the token and is git-ignored. So are `posts/*/runs/` (screenshots, DOM, traces); `result.json` is
+committed only if `push_results` is on.
+
+Built so far: the daemon, the dashboard, the runner and error capture, and both step lists with every selector empty.
+Until the supervised run records them, a run stops at its first step that needs a selector, with kind `selector`.
 
 ## Open
 

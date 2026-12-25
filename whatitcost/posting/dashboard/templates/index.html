@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posting</title>
+<style>
+  :root { --bg:#091932; --panel:#10264a; --ink:#f8e3c4; --dim:#9fb0c8; --ok:#5cc98a; --warn:#fda22d; --bad:#ed5a17; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; }
+  header { display:flex; gap:12px; align-items:center; padding:14px 20px; background:var(--panel); flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0 12px 0 0; }
+  main { padding:16px 20px; display:grid; gap:16px; max-width:1100px; }
+  section { background:var(--panel); border-radius:8px; padding:14px 16px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:6px 8px; border-bottom:1px solid #1d3a66; vertical-align:top; }
+  th { color:var(--dim); font-weight:500; }
+  button { background:#1d3a66; color:var(--ink); border:1px solid #2c4f85; border-radius:5px; padding:5px 10px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--warn); }
+  .pill { padding:1px 8px; border-radius:10px; font-size:13px; background:#1d3a66; }
+  .scheduled,.live,.passed { color:var(--ok); } .stopped { color:var(--warn); } .readback { color:var(--bad); font-weight:600; }
+  #banner { display:none; background:var(--bad); color:#fff; padding:10px 20px; }
+  #steps li.passed::marker { content:"✓  "; color:var(--ok); } #steps li.started::marker { content:"…  "; }
+  #steps li.stopped::marker { content:"✗  "; color:var(--bad); }
+  .err { display:grid; grid-template-columns:140px 1fr; gap:4px 12px; margin:10px 0; }
+  .err b { color:var(--dim); font-weight:500; }
+  img.shot { max-width:100%; border:1px solid #2c4f85; border-radius:4px; }
+  pre { white-space:pre-wrap; background:#0b1d3b; padding:8px; border-radius:4px; font-size:13px; }
+  .dim { color:var(--dim); }
+</style>
+</head>
+<body>
+<div id="banner"></div>
+<header>
+  <h1>Posting</h1>
+  <span id="state" class="pill">…</span>
+  <span id="next" class="dim"></span>
+  <button onclick="post('check')">Check now</button>
+  <button id="pauseBtn" onclick="togglePause()">Pause</button>
+  <button onclick="post('show')">Show browser on poster</button>
+  <span class="dim" style="margin-left:auto">{{ poster }}</span>
+</header>
+<main>
+  <section id="live" hidden>
+    <h2>Running</h2>
+    <div id="liveTitle"></div>
+    <ol id="steps"></ol>
+  </section>
+  <section>
+    <h2>Queue</h2>
+    <table><thead><tr><th>Lead</th><th>Platform</th><th>State</th><th>Publish at</th><th></th></tr></thead>
+      <tbody id="queue"></tbody></table>
+  </section>
+  <section id="stopBox" hidden>
+    <h2>Stop</h2>
+    <div id="stop"></div>
+  </section>
+  <section>
+    <h2>Runs</h2>
+    <table><thead><tr><th>Lead</th><th>Run</th><th>Result</th><th>Files</th></tr></thead>
+      <tbody id="runs"></tbody></table>
+  </section>
+</main>
+<script>
+let status = {};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const file = (lead, run, f) => `/api/runs/${encodeURIComponent(lead)}/${encodeURIComponent(run)}/${f}`;
+
+async function get(path) {
+  const r = await fetch("/api/" + path);
+  const body = await r.json();
+  if (r.status === 502) throw new Error(body.error);
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return body;
+}
+async function post(path, body) {
+  const r = await fetch("/api/" + path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body||{})});
+  if (!r.ok) alert(`${path}: ${r.status} ${await r.text()}`);
+  refresh();
+}
+function togglePause() { post(status.paused ? "resume" : "pause"); }
+
+function banner(msg) {
+  const b = document.getElementById("banner");
+  if (msg) { b.style.display = "block"; b.textContent ||= `Poster unreachable since ${new Date().toLocaleTimeString()}: ${msg}`; }
+  else { b.style.display = "none"; b.textContent = ""; }
+}
+
+async function refresh() {
+  try {
+    const [s, queue, runs] = await Promise.all([get("status"), get("queue"), get("runs")]);
+    banner(null); status = s;
+    document.getElementById("state").textContent = s.current ? "running" : s.paused ? "paused" : "idle";
+    document.getElementById("pauseBtn").textContent = s.paused ? "Resume" : "Pause";
+    document.getElementById("next").textContent = s.next_check ? `next check ${new Date(s.next_check*1000).toLocaleTimeString()}` : "";
+    if (s.last_error) document.getElementById("next").textContent += ` · last error: ${s.last_error}`;
+    document.getElementById("queue").innerHTML = queue.map(q => {
+      const r = q.result || {}, cls = r.kind === "readback" ? "readback" : q.state;
+      const why = r.status === "stopped" ? ` · ${esc(r.kind)} at ${esc(r.step)}` : "";
+      const btns = (q.state === "due" ? `<button onclick='post("run",{lead_id:${JSON.stringify(q.lead_id)},platform:"${q.platform}"})'>Run now</button>` : "")
+        + (q.state === "stopped" ? `<button onclick='showStop(${JSON.stringify(q.lead_id)}, ${JSON.stringify(r.run)})'>Details</button>
+            <button onclick='post("dismiss",{lead_id:${JSON.stringify(q.lead_id)},platform:"${q.platform}"})'>Dismiss</button>` : "");
+      return `<tr><td>${esc(q.lead_id)}</td><td>${q.platform}</td><td class="${cls}">${esc(q.state)}${why}</td>
+              <td>${esc(q.publish_at)}</td><td>${btns}</td></tr>`;
+    }).join("") || `<tr><td colspan=5 class=dim>Nothing in posts/</td></tr>`;
+    document.getElementById("runs").innerHTML = runs.map(r => `<tr><td>${esc(r.lead_id)}</td><td>${esc(r.run_id)}</td>
+      <td class="${r.error ? (r.error.kind === "readback" ? "readback" : "stopped") : "passed"}">${r.error ? esc(r.error.kind + ": " + r.error.message) : "passed"}</td>
+      <td>${r.files.map(f => `<a href="${file(r.lead_id, r.run_id, f)}" style="color:var(--warn)">${f}</a>`).join(" ")}
+          ${r.error ? `<button onclick='showStop(${JSON.stringify(r.lead_id)}, ${JSON.stringify(r.run_id)})'>Details</button>` : ""}</td></tr>`).join("");
+  } catch (e) { banner(e.message); }
+}
+
+async function showStop(lead, run) {
+  const e = await (await fetch(file(lead, run, "error.json"))).json();
+  const log = await (await fetch(file(lead, run, "run.log"))).text().catch(() => "");
+  const rows = ["kind","step","message","action","selector","expect","found","url","elapsed_s","at"]
+    .filter(k => e[k] !== undefined && e[k] !== null).map(k => `<b>${k}</b><span class="${k==='kind'&&e.kind==='readback'?'readback':''}">${esc(e[k])}</span>`).join("");
+  const step = e.n ? `<b>position</b><span>step ${e.n} of ${e.of}</span>` : "";
+  document.getElementById("stop").innerHTML = `<div class="dim">${esc(lead)} · ${esc(run)}</div>
+    <div class="err">${rows}${step}</div>
+    ${e.traceback ? `<pre>${esc(e.traceback)}</pre>` : ""}
+    <img class="shot" src="${file(lead, run, "page.png")}" onerror="this.remove()">
+    <h2 style="margin-top:12px">run.log</h2><pre>${esc(log)}</pre>
+    <a href="${file(lead, run, "trace.zip")}" style="color:var(--warn)">trace.zip</a> ·
+    <a href="${file(lead, run, "page.html")}" style="color:var(--warn)">page.html</a>
+    <span class="dim">(open the trace with: playwright show-trace trace.zip)</span>`;
+  document.getElementById("stopBox").hidden = false;
+  document.getElementById("stopBox").scrollIntoView({behavior:"smooth"});
+}
+
+function notify(title, body) {
+  if ("Notification" in window && Notification.permission === "granted") new Notification(title, {body});
+}
+if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+
+const es = new EventSource("/events");
+es.onmessage = m => {
+  const ev = JSON.parse(m.data);
+  const live = document.getElementById("live"), steps = document.getElementById("steps");
+  if (ev.event === "run" && ev.state === "started") {
+    live.hidden = false; steps.innerHTML = "";
+    document.getElementById("liveTitle").textContent = `${ev.lead_id} · ${ev.platform} · ${ev.run_id}`;
+  } else if (ev.event === "step") {
+    let li = document.getElementById("step-" + ev.n);
+    if (!li) { li = document.createElement("li"); li.id = "step-" + ev.n; steps.appendChild(li); }
+    li.className = ev.state; li.textContent = `${ev.name}  (${ev.n}/${ev.of})`;
+  } else if (ev.event === "run") {
+    if (ev.state === "stopped") {
+      const li = steps.lastElementChild; if (li) li.className = "stopped";
+      notify(`Posting stopped: ${ev.kind}`, `${ev.lead_id} ${ev.platform} at ${ev.step}: ${ev.message}`);
+      showStop(ev.lead_id, ev.run_id);
+    } else notify(`Posted: ${ev.state}`, `${ev.lead_id} ${ev.platform}`);
+    refresh();
+  } else if (ev.event === "error") {
+    notify("Poster error", ev.message); refresh();
+  }
+};
+es.addEventListener("unreachable", () => banner("event stream lost"));
+refresh(); setInterval(refresh, 10000);
+</script>
+</body>
+</html>

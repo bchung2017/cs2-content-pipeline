@@ -9,3 +9,8 @@ secrets/
 *.mp4
 *.wav
 *.db
+
+# posting: local settings, browser profile and per-run captures stay on the machine
+whatitcost/posting/local.json
+posts/*/runs/
+posts/.run.lock
