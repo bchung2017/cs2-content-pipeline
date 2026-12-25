@@ -15,6 +15,7 @@ DEFAULTS = {
     "token": None,
     "check_minutes": 15,
     "profile_dir": str(Path.home() / ".whatitcost-poster-profile"),
+    "channel": "chrome",          # browser for the profile: installed Chrome; None = Playwright's own Chromium
     "posts_dir": str(REPO / "posts"),
     "youtube_channel": None,      # the channel name Studio must show, or the run stops
     "push_results": False,

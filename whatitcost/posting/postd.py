@@ -94,7 +94,7 @@ def run_steps_for(browser, post, platform, run_dir):
 
 def worker():
     """The only thread that touches the browser."""
-    browser = Browser(cfg["profile_dir"])
+    browser = Browser(cfg["profile_dir"], cfg["channel"])
     while True:
         job = jobs.get()
         try:

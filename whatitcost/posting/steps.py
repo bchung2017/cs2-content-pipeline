@@ -59,15 +59,15 @@ class Browser:
     """Owns the persistent, signed-in profile. Lives in one thread (Playwright's sync API requires it)
     and stays open after a stop, so the stopped page is still on the poster's screen."""
 
-    def __init__(self, profile_dir):
-        self.profile_dir, self.pw, self.ctx = profile_dir, None, None
+    def __init__(self, profile_dir, channel=None):
+        self.profile_dir, self.channel, self.pw, self.ctx = profile_dir, channel, None, None
 
     def page(self):
         if self.ctx is None:
             from playwright.sync_api import sync_playwright
             self.pw = sync_playwright().start()
             self.ctx = self.pw.chromium.launch_persistent_context(self.profile_dir, headless=False,
-                                                                  viewport=None)
+                                                                  viewport=None, channel=self.channel)
         return self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
 
     def front(self):
