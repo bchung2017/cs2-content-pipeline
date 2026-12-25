@@ -93,7 +93,7 @@ rather than falling back to the phone.
 
 ## Stops
 
-The run stops, writes `result.json` with status `stopped` and the reason, and notifies the operator. It does not retry
+The run stops, writes `result.json` with status `stopped` and the error files below, and notifies the operator. It does not retry
 in a loop or try another route. It stops on:
 
 - a captcha, login, 2FA or "confirm it's you" prompt
@@ -106,10 +106,55 @@ in a loop or try another route. It stops on:
 It never disguises that it is automated and never works around a platform check. A stop costs one notification; a
 wrong post costs the channel.
 
+## Errors
+
+Breakage is expected while the pages are scripted by hand; what matters is that a stop says exactly where and why.
+Every step in a step list has a name (`yt.upload.title`), and a stop writes `posts/<lead_id>/runs/<timestamp>/`:
+
+- `error.json`: platform, step name, step number of total, the action (fill / click / wait), the selector, what was
+  expected vs found, page URL, the exception class and message, elapsed time, and the git commit of the step list.
+- `page.png`: a full-page screenshot at the moment of the stop.
+- `page.html`: the page's DOM, so a changed selector can be found without rerunning.
+- `trace.zip`: the Playwright trace of the whole run (opens in `playwright show-trace`; every step, screenshot and
+  network call).
+- `run.log`: one line per step with timing, so a stop at step 14 shows steps 1 to 13 passed.
+
+Stops are sorted into kinds so the panel can say what to do:
+
+| Kind | Meaning | Operator does |
+|---|---|---|
+| `selector` | an element the step waits for never appeared | fix the selector from `page.html` |
+| `unexpected` | a dialog or page the steps don't know (captcha, sign-in, policy notice) | handle it in the browser, rerun |
+| `input` | hash mismatch, missing file, changed brief | fix the post, rebuild `post.json` |
+| `readback` | a saved field doesn't match `post.json` | check the video in Studio by hand; nothing is retried |
+| `duplicate` | already posted for this lead | nothing |
+| `crash` | anything else | read `trace.zip` |
+
+A `readback` stop means something may already be live and wrong, so it is the one kind the panel shows in red until
+the operator dismisses it.
+
+## Control panel (LAN)
+
+A small web page served by the laptop on the home network, to run and watch posting from a phone without getting up.
+
+- `posting/panel.py`, a Flask app started by the same scheduler, bound to the laptop's LAN address on one port
+  (e.g. `http://<laptop>.local:8765`). Not reachable from the internet: no port forwarding, no tunnel.
+- Shows: the queue (due, scheduled, live, stopped), the next scheduled run, the last run per platform with its
+  `run.log`, and for a stop its kind, step name, message and `page.png` inline. The trace and DOM are downloadable.
+- Buttons: run now (one lead, one platform), pause and resume the scheduler, dismiss a stop, open the
+  browser on the laptop's screen at the stopped page.
+- The runner and the panel share one lock file: a run started from the panel and a scheduled run never overlap.
+- Anyone on the same Wi-Fi can reach the port, and a button posts to the channel, so every request needs a token
+  (a long random value set once on the laptop, stored as a cookie on the phone after first entry). Buttons send it in
+  a header, so a web page in another tab can't trigger a post by submitting a form. Guest or public Wi-Fi: the panel
+  doesn't start (it binds only when the laptop is on a network the operator listed).
+- Notification: the laptop shows a desktop notification on every stop; the panel shows the same thing. A phone push
+  needs a service outside the LAN and is left for later.
+
 ## Report
 
-One line per run to the operator: lead, platform, `scheduled` / `live` / `stopped` + reason, links. The same lines
-appear on the research stage's review page from `result.json`.
+One line per run: lead, platform, `scheduled` / `live` / `stopped` + kind and step, links. Shown on the panel, and
+from `result.json` on the research stage's review page.
 
 ## Later: triggered from the Render service
 
