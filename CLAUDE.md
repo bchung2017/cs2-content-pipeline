@@ -16,6 +16,9 @@ cost in lives, and what was learned. Single operator/builder.
 `old/CLAUDE.md` holds the CS2 pipeline's rules, for anyone reviving it. The `demo-fixture` branch (Git LFS demos)
 belongs to that pipeline; never merge it into main.
 
+Merge to main after every commit, in every part of this repo (deploy skill,
+`DEPLOY_VERIFY=".venv/bin/python -m pytest -q"`, never pipe its output). Don't let finished work sit on a feature branch.
+
 ## whatitcost (research stage)
 
 - Three Messages API calls per video, each a single turn (`claude-opus-5-5`, server-side refusal fallback): scout
@@ -47,7 +50,6 @@ films' own 2D scenes). The operator's reference for thumbnail formats is `three_
 
 Rules set by the operator:
 
-- Merge to main after every commit (deploy skill, `DEPLOY_VERIFY=".venv/bin/python -m pytest -q"`, never pipe its output).
 - 2D stick-figure scenes are the main medium. 3D is used rarely, only where a render relays information: geography,
   cutaways, machines, counts, charts, maps (the 15 s film's derrick against the hills is the model). No humanoid models in 3D for now, moving or still, and no organic motion
   in 3D (animated figures were cut for clipping; costumed characters got `src/drama.js` rejected; the posed white figure
