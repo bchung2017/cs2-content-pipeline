@@ -2,6 +2,7 @@
 
 Default is public at upload. A post whose publish_at is in the future is scheduled instead; those steps
 were not recorded yet, so such a run stops at its first unrecorded selector."""
+import re
 import time
 from datetime import datetime, timezone
 
@@ -33,10 +34,10 @@ SELECTORS = {
     "schedule_date": None,
     "schedule_time": None,
     "schedule_save": None,
-    # read-back, on the public page of the new video
-    "watch_title": "internal:role=heading",
-    "watch_description": "#snippet",
 }
+# Read-back is on the video's Studio details page, in the same title and description boxes the upload filled.
+# The public Shorts page shows no visible heading for the title (part 4, 2026-12-26), so it can't be read there.
+STUDIO_EDIT = "https://studio.youtube.com/video/{id}/edit"
 S = SELECTORS
 
 
@@ -45,11 +46,23 @@ def scheduled(post):
     return bool(at) and datetime.fromisoformat(at) > datetime.now(timezone.utc)
 
 
-def contains(want):
+def _norm(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def equals(want):
+    """The box's text equals the approved text, ignoring how whitespace and line breaks are laid out."""
     def check(loc):
-        found = " | ".join(t.strip() for t in loc.all_inner_texts())
-        return want in found, found
+        found = loc.first.inner_text()
+        return _norm(found) == _norm(want), found
     return check
+
+
+def video_id(url):
+    m = re.search(r"(?:shorts/|[?&]v=|youtu\.be/)([\w-]{11})", url or "")
+    if not m:
+        raise ValueError(f"no video id in {url!r}")
+    return m.group(1)
 
 
 CHECKS_WAIT_S = 30        # between Publish attempts while YouTube's checks run
@@ -119,11 +132,12 @@ def upload(prefix, post, file, title, description, cfg, thumbnail=None):
     ]
     if not scheduled(post):
         steps += [
-            Step(f"{p}.watch", "new_tab", value=lambda c: c[key], expect="the new video's page, in its own tab"),
-            Step(f"{p}.readback_title", "check", S["watch_title"], contains(title),
+            Step(f"{p}.details", "new_tab", value=lambda c: STUDIO_EDIT.format(id=video_id(c[key])),
+                 expect="the new video's Studio details page, in its own tab"),
+            Step(f"{p}.readback_title", "check", S["title"], equals(title),
                  expect=f"title {title!r}", kind_on_fail="readback", timeout_ms=60_000),
-            Step(f"{p}.readback_description", "check", S["watch_description"], contains(description[:80]),
-                 expect="description starting " + repr(description[:80]), kind_on_fail="readback"),
+            Step(f"{p}.readback_description", "check", S["description"], equals(description),
+                 expect="the approved description, exactly", kind_on_fail="readback"),
         ]
     return steps
 
