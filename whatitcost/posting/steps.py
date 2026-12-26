@@ -102,7 +102,8 @@ def run_steps(browser: Browser, steps: list, run_dir: Path, emit: Callable):
             except Exception as e:
                 if type(e).__name__ == "TimeoutError":
                     raise Stop(s.kind_on_fail if s.action == "check" else "selector",
-                               f"{s.action} timed out after {s.timeout_ms} ms", expect=s.expect) from e
+                               f"{s.action} timed out after {s.timeout_ms} ms", expect=s.expect,
+                               playwright=str(e)) from e
                 raise
             log.write(f"{i:>3}/{len(steps)} ok   {time.monotonic() - t:6.2f}s  {s.name}\n")
             log.flush()
