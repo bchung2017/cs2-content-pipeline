@@ -86,7 +86,7 @@ def run_steps(browser: Browser, steps: list, run_dir: Path, emit: Callable):
     """Runs steps in order. Returns {"status": "passed", ...} or the error dict; writes run.log,
     trace.zip and, on a stop, error.json, page.png and page.html into run_dir."""
     run_dir.mkdir(parents=True, exist_ok=True)
-    log = open(run_dir / "run.log", "w")
+    log = open(run_dir / "run.log", "w", encoding="utf-8")
     t_run = time.monotonic()
     page, i, s, error, captured = None, 0, None, None, {}
     try:
@@ -124,10 +124,10 @@ def run_steps(browser: Browser, steps: list, run_dir: Path, emit: Callable):
                 if page is None:
                     raise RuntimeError("no browser page")
                 page.screenshot(path=str(run_dir / "page.png"), full_page=True)
-                (run_dir / "page.html").write_text(page.content())
+                (run_dir / "page.html").write_text(page.content(), encoding="utf-8")
             except Exception as e:
-                error["capture_failed"] = repr(e)
-            (run_dir / "error.json").write_text(json.dumps(error, indent=2) + "\n")
+                error["capture_failed"] = repr(e)[:300]
+            (run_dir / "error.json").write_text(json.dumps(error, indent=2) + "\n", encoding="utf-8")
         if page is not None:
             browser.ctx.tracing.stop(path=str(run_dir / "trace.zip"))
         log.close()

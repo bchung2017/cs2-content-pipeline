@@ -1,5 +1,0 @@
-  1/16 ok     2.44s  yt.short.open
-  2/16 ok     0.00s  yt.short.channel
-  3/16 ok     0.31s  yt.short.upload_button
-  4/16 ok     0.08s  yt.short.file
-  5/16 STOP selector: fill timed out after 60000 ms  yt.short.title

@@ -10,24 +10,26 @@ from .steps import Step
 
 STUDIO = "https://studio.youtube.com"
 
+# internal:role ... i is what codegen's get_by_role() means: case-insensitive substring of the accessible name.
+# The plain role= engine matches the whole name exactly, so "Add a title that describes" found nothing (rouse-ch3, run 1).
 SELECTORS = {
-    "upload_videos": 'role=button[name="Upload videos"]',
+    "upload_videos": 'internal:role=button[name=\"Upload videos\"i]',
     "file_input": 'input[name="Filedata"]',
-    "title": 'role=textbox[name="Add a title that describes"]',
-    "description": 'role=textbox[name="Tell viewers about your video"]',
+    "title": 'internal:role=textbox[name=\"Add a title that describes\"i]',
+    "description": 'internal:role=textbox[name=\"Tell viewers about your video\"i]',
     "thumbnail_input": "#file-loader",
-    "not_made_for_kids": '''role=radio[name="No, it's not made for kids"]''',
+    "not_made_for_kids": '''internal:role=radio[name=\"No, it's not made for kids\"i]''',
     "made_for_kids": None,
-    "next": 'role=button[name="Next"]',
-    "public": 'role=radio[name="Public"]',
-    "publish": 'role=button[name="Publish"]',
-    "video_link": r'role=link[name=/^https:\/\/(youtube\.com|youtu\.be)\//]',   # the link that is its own URL
+    "next": 'internal:role=button[name=\"Next\"i]',
+    "public": 'internal:role=radio[name=\"Public\"i]',
+    "publish": 'internal:role=button[name=\"Publish\"i]',
+    "video_link": r'internal:role=link[name=/^https:\/\/(youtube\.com|youtu\.be)\//]',   # the link that is its own URL
     "schedule": None,
     "schedule_date": None,
     "schedule_time": None,
     "schedule_save": None,
     # read-back, on the public page of the new video
-    "watch_title": "role=heading",
+    "watch_title": "internal:role=heading",
     "watch_description": "#snippet",
 }
 S = SELECTORS
