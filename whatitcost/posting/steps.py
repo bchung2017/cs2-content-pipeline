@@ -22,7 +22,7 @@ class Stop(Exception):
 @dataclass
 class Step:
     name: str                       # e.g. yt.long.title
-    action: str                     # goto | url_has | wait | fill | upload | click | check | capture
+    action: str                     # goto | new_tab | url_has | wait | fill | upload | click | check | capture | run
     selector: Optional[str] = None  # from SELECTORS; None = not recorded yet
     value: Any = None               # url (or fn(captured) -> url), text, file path, or for check: fn(locator) -> (ok, found)
     expect: str = ""                # what the step is looking for, in words, for the error report
@@ -32,13 +32,19 @@ class Step:
 
 
 def do(page, s: Step, captured: dict):
-    if s.action == "goto":
+    """Runs one step; returns the page later steps act on (new_tab opens a fresh one)."""
+    if s.action in ("goto", "new_tab"):
+        if s.action == "new_tab":
+            page = page.context.new_page()
         page.goto(s.value(captured) if callable(s.value) else s.value, timeout=s.timeout_ms)
-        return
+        return page
     if s.action == "url_has":
         if s.value not in page.url:
             raise Stop(s.kind_on_fail, "page URL does not match", expect=s.expect, found=page.url)
-        return
+        return page
+    if s.action == "run":
+        s.value(page, captured, s)
+        return page
     if s.selector is None:
         raise Stop("selector", "selector not recorded yet (needs the supervised run)", expect=s.expect)
     loc = page.locator(s.selector)
@@ -60,6 +66,7 @@ def do(page, s: Step, captured: dict):
         captured[s.extra["key"]] = loc.first.get_attribute(s.extra.get("attr", "href"))
     else:
         raise ValueError(s.action)
+    return page
 
 
 class Browser:
@@ -96,7 +103,7 @@ def run_steps(browser: Browser, steps: list, run_dir: Path, emit: Callable):
             emit({"event": "step", "n": i, "of": len(steps), "name": s.name, "state": "started"})
             t = time.monotonic()
             try:
-                do(page, s, captured)
+                page = do(page, s, captured)
             except Stop:
                 raise
             except Exception as e:

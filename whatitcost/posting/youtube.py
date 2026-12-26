@@ -2,11 +2,11 @@
 
 Default is public at upload. A post whose publish_at is in the future is scheduled instead; those steps
 were not recorded yet, so such a run stops at its first unrecorded selector."""
-import re
+import time
 from datetime import datetime, timezone
 
 from .config import REPO
-from .steps import Step
+from .steps import Step, Stop
 
 STUDIO = "https://studio.youtube.com"
 
@@ -23,7 +23,12 @@ SELECTORS = {
     "next": 'internal:role=button[name=\"Next\"i]',
     "public": 'internal:role=radio[name=\"Public\"i]',
     "publish": 'internal:role=button[name=\"Publish\"i]',
-    "video_link": r'internal:role=link[name=/^https:\/\/(youtube\.com|youtu\.be)\//]',   # the link that is its own URL
+    # The published confirmation's link ends in ?feature=share (recording, part 2). The details panel's #video-link
+    # has no query and exists from the moment the file is in: matching it opened the video mid-upload (part 3).
+    "video_link": r'internal:role=link[name=/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\/.*feature=share/]',
+    # "We're still checking your content" box after Publish (part 3): Got it keeps the video unpublished.
+    "checks_box": 'internal:text="still checking your content"i',
+    "checks_got_it": 'internal:role=button[name="Got it"s]',
     "schedule": None,
     "schedule_date": None,
     "schedule_time": None,
@@ -45,6 +50,34 @@ def contains(want):
         found = " | ".join(t.strip() for t in loc.all_inner_texts())
         return want in found, found
     return check
+
+
+CHECKS_WAIT_S = 30        # between Publish attempts while YouTube's checks run
+CHECKS_GIVE_UP_S = 20 * 60
+
+
+def publish_after_checks(page, captured, step):
+    """Click Publish. If YouTube says its checks are still running, answer Got it (never Publish anyway),
+    wait and click Publish again, until the confirmation link shows or 20 minutes pass."""
+    start = time.monotonic()
+    attempts = 0
+    while time.monotonic() - start < CHECKS_GIVE_UP_S:
+        page.locator(S["publish"]).first.click(timeout=step.timeout_ms)
+        attempts += 1
+        for _ in range(60):
+            if page.locator(S["video_link"]).first.is_visible():
+                captured["publish_attempts"] = attempts
+                return
+            if page.locator(S["checks_box"]).first.is_visible():
+                page.locator(S["checks_got_it"]).first.click(timeout=step.timeout_ms)
+                break
+            time.sleep(1)
+        else:
+            raise Stop("unexpected", "after Publish: neither the confirmation nor the checks box appeared",
+                       expect="published confirmation with a ?feature=share link")
+        time.sleep(CHECKS_WAIT_S)
+    raise Stop("unexpected", f"YouTube's checks still running after {CHECKS_GIVE_UP_S // 60} minutes; "
+               "the video is uploaded but not published", expect="checks complete")
 
 
 def upload(prefix, post, file, title, description, cfg, thumbnail=None):
@@ -77,7 +110,8 @@ def upload(prefix, post, file, title, description, cfg, thumbnail=None):
     else:
         steps += [
             Step(f"{p}.public", "click", S["public"], expect="Public radio"),
-            Step(f"{p}.publish", "click", S["publish"], expect="Publish button"),
+            Step(f"{p}.publish", "run", value=publish_after_checks,
+                 expect="Publish, waiting out YouTube's checks (Got it, never Publish anyway)"),
         ]
     steps += [
         Step(f"{p}.link", "capture", S["video_link"], expect="link to the new video in the confirmation",
@@ -85,7 +119,7 @@ def upload(prefix, post, file, title, description, cfg, thumbnail=None):
     ]
     if not scheduled(post):
         steps += [
-            Step(f"{p}.watch", "goto", value=lambda c: c[key], expect="the new video's page"),
+            Step(f"{p}.watch", "new_tab", value=lambda c: c[key], expect="the new video's page, in its own tab"),
             Step(f"{p}.readback_title", "check", S["watch_title"], contains(title),
                  expect=f"title {title!r}", kind_on_fail="readback", timeout_ms=60_000),
             Step(f"{p}.readback_description", "check", S["watch_description"], contains(description[:80]),
