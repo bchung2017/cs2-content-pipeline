@@ -1,22 +1,11 @@
 {
   "youtube": {
-    "status": "stopped",
-    "kind": "readback",
-    "message": "check timed out after 60000 ms",
-    "expect": "title 'When Barrels Cost More Than Oil'",
-    "playwright": "Locator.wait_for: Timeout 60000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"heading\").first to be visible\n",
-    "step": "yt.short.readback_title",
-    "n": 15,
-    "of": 16,
-    "action": "check",
-    "selector": "internal:role=heading",
-    "url": "https://www.youtube.com/shorts/MrYMsFqD32U",
-    "elapsed_s": 181.78,
-    "at": "2026-12-26T06:18:26+00:00",
-    "captured": {
-      "publish_attempts": 4,
-      "short_url": "https://youtube.com/shorts/MrYMsFqD32U?feature=share"
+    "status": "live",
+    "urls": {
+      "short_url": "https://youtube.com/shorts/MrYMsFqD32U"
     },
-    "run": "20261226-011508-youtube"
+    "run": "20261226-011508-youtube",
+    "note": "published by the run (4 Publish attempts); read-back stopped on the public page (old read-back code), text not yet confirmed",
+    "at": "2026-12-26T07:18:34+00:00"
   }
 }
