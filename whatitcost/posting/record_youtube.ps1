@@ -89,7 +89,9 @@ $ok = Read-Host "Commit and push the recording to main? Check the code above for
 if ($ok -ne "y") { Write-Host "Not committed. Files are in whatitcost\posting\recorded\"; exit 0 }
 git add $outRel $notesRel
 git commit -m "Posting: codegen recording of a YouTube upload (Rouse part 2)"
+Check ($LASTEXITCODE -eq 0) "git commit failed (see above); the files are in whatitcost\posting\recorded\"
 git pull --rebase
+Check ($LASTEXITCODE -eq 0) "git pull --rebase failed; the commit is local"
 git push origin HEAD:main
 Check ($LASTEXITCODE -eq 0) "push failed; the commit is local, push it by hand"
 Step "Pushed. Tell Claude it's in."
