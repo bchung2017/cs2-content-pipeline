@@ -1,0 +1,20 @@
+{
+  "lead_id": "rouse-ch2",
+  "source": "three_studio/publish/rouse.md",
+  "source_sha": "a7c807cf502727faef3715e24528c3951f5dce14344deca16c8575b8dc241997",
+  "publish_at": null,
+  "short": {
+    "file": "three_studio/samples/rouse_ch2.mp4",
+    "sha256": "27d1cdfd7656e0226be9dee3be877454327e7b13efe0efe566487113268e1766"
+  },
+  "short_thumbnail": {
+    "file": "three_studio/publish/rouse_ch2_thumb.jpg",
+    "sha256": "a855c0e8429fe7893d3ae2f698ea366611ca0e3558f069a27f73241aba7acf54"
+  },
+  "youtube": {
+    "made_for_kids": false,
+    "altered_content": false,
+    "short_title": "1 Well, 3,000 Barrels a Day",
+    "short_description": "April 17, 1861, Oil Creek, Pennsylvania. A well comes in at an estimated 3,000 barrels a day, when the biggest in the valley that week makes twenty. People come running to look. Fifty yards away, a boiler is still lit. Part 2 of 5. #history #oil #1861"
+  }
+}

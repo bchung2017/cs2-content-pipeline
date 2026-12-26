@@ -79,12 +79,21 @@ def preflight(post_dir, platform):
         raise Stop("duplicate", f"already {r['status']}: {r.get('urls')}", step="preflight")
     if platform not in post:
         raise Stop("input", f"post.json has no {platform} section", step="preflight")
-    brief = REPO / post["brief"]
-    if not brief.exists():
-        raise Stop("input", f"brief missing: {post['brief']}", step="preflight")
-    if sha256(brief) != post["brief_sha"]:
-        raise Stop("input", "brief changed since post.json was built", step="preflight",
-                   expected=post["brief_sha"], found=sha256(brief))
+    if "source" in post:
+        from .package import current_item, item_sha
+        item = current_item(post)
+        if item is None:
+            raise Stop("input", f"{post['lead_id']} is no longer in {post['source']}", step="preflight")
+        if item_sha(item) != post["source_sha"]:
+            raise Stop("input", f"publish notes changed since post.json was built; run package build {post['source']}",
+                       step="preflight")
+    else:
+        brief = REPO / post["brief"]
+        if not brief.exists():
+            raise Stop("input", f"brief missing: {post['brief']}", step="preflight")
+        if sha256(brief) != post["brief_sha"]:
+            raise Stop("input", "brief changed since post.json was built", step="preflight",
+                       expected=post["brief_sha"], found=sha256(brief))
     for key in ("long", "short", "thumbnail", "short_thumbnail"):
         if key not in post:
             continue

@@ -39,41 +39,43 @@ first. A stopped post is not due again until the operator dismisses the stop: no
 
 ## post.json
 
-Built by `posting/package.py` from `briefs/<lead_id>.md` and the video files. No model calls; a field that does not
-fit is an error for the operator, never rewritten.
+Built by `posting/package.py` from a film's publish notes, `three_studio/publish/<film>.md`, one post per video:
+the long film (`<film>-long`), the 15 s short (`<film>-fire-short`), and each chapter short (`<film>-ch<N>`). No model
+calls: title and description are copied verbatim, the thumbnail is the one the notes name (a chapter gets
+`publish/<video>_thumb.jpg` if that file exists).
 
 ```json
 {
-  "lead_id": "rouse-1861",
-  "brief": "briefs/rouse-1861.md",
-  "brief_sha": "…",
-  "long": {"file": "three_studio/samples/rouse_long_land.mp4", "sha256": "…"},
-  "short": {"file": "three_studio/samples/oil_1861_15s.mp4", "sha256": "…"},
-  "thumbnail": {"file": "…", "sha256": "…"},
-  "short_thumbnail": {"file": "…", "sha256": "…"},
-  "publish_at": "2027-01-07T15:00:00-05:00",
-  "youtube": {
-    "title": "…", "description": "…  + Sources, appended by code", "tags": ["…"],
-    "short_title": "…", "short_description": "…",
-    "made_for_kids": false,
-    "altered_content": false,
-    "pinned_comment": "…"
-  },
-  "tiktok": {"caption": "short_title + hashtags", "ai_generated_label": "operator decides"}
+  "lead_id": "rouse-ch2",
+  "source": "three_studio/publish/rouse.md",
+  "source_sha": "hash of this post's own title, description, video and thumbnail in the notes",
+  "publish_at": null,
+  "short": {"file": "three_studio/samples/rouse_ch2.mp4", "sha256": "…"},
+  "short_thumbnail": {"file": "three_studio/publish/rouse_ch2_thumb.jpg", "sha256": "…"},
+  "youtube": {"made_for_kids": false, "altered_content": false,
+              "short_title": "…", "short_description": "…"}
 }
+```
+
+A long film has `long`, `thumbnail`, `title` and `description` instead. No `tiktok` section yet: its steps aren't
+recorded.
+
+```
+python -m whatitcost.posting.package build three_studio/publish/rouse.md   # writes posts/<id>/post.json
+python -m whatitcost.posting.package approve rouse-ch3                      # the operator's approval
+python -m whatitcost.posting.package mark-posted rouse-ch2 youtube <url>    # posted by hand: never post again
+python -m whatitcost.posting.package list
 ```
 
 Rules:
 
-- Title, Short title, description, hashtags and pinned comment come verbatim from the brief's `## Post` section, which
-  passed `script.check` and was approved with the script.
-- Sources are appended to the description by code from the brief's `## Sources`, in a fixed format.
-- `made_for_kids`, `altered_content` and the TikTok AI label are the operator's answers, set once in a config and copied
-  in; the script never decides them. (Platforms ask both at upload. Whether a narrated animation needs a synthetic-content
-  label is the operator's call against each platform's current wording; it is not the same as saying how the video is
-  made in its text, which CLAUDE.md rules out.)
-- Limits are checked against each platform's current limits, kept in one table in `package.py`.
-- `publish_at` comes from a fixed weekly slot list unless the operator sets it.
+- A title over 100 characters, a description over 5,000 bytes, or `<` or `>` in either is an error at build, never
+  shortened. A missing video or thumbnail is an error too.
+- Rebuilding after the notes change rewrites `post.json` and removes `approved`: changed text needs a new approval. A
+  post already live is never rewritten; the build says so and the change is made on the platform by hand.
+- Preflight re-reads the notes and stops (`input`) if this post's part of them changed since the build. An edit to
+  another post in the same file doesn't touch it.
+- `made_for_kids` and `altered_content` are `false` for every post; they are the operator's answers, set here once.
 
 ## A run, YouTube
 

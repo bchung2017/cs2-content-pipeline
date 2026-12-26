@@ -1,0 +1,20 @@
+{
+  "lead_id": "rouse-long",
+  "source": "three_studio/publish/rouse.md",
+  "source_sha": "3fcd8d6028212ee726c01bc24b6e50fc3d1d74ed62e985bc8db7f24e2ce108d8",
+  "publish_at": null,
+  "long": {
+    "file": "three_studio/samples/rouse_long_land.mp4",
+    "sha256": "05676a2fc8312cd7bddc33428f938dbb72f23d6006347b01c8b086ac8d48cee5"
+  },
+  "thumbnail": {
+    "file": "three_studio/publish/rouse_long_land_thumb.jpg",
+    "sha256": "2bd03acf46ab61b142c93bf8ac2e3d8b5b022f08093171bc44df939d3c9f6544"
+  },
+  "youtube": {
+    "made_for_kids": false,
+    "altered_content": false,
+    "title": "How Oil 1,000x'd in Two Years",
+    "description": "In 1859 America produced about two thousand barrels of oil. In 1861, two million. This is how, and what it cost.\n\nOn April 17, 1861, a well on Oil Creek, Pennsylvania began to flow by itself: an estimated 3,000 barrels of oil a day, when the best well in the valley that week made twenty. People came running to look. About eighteen minutes later the gas that came up with the oil reached a boiler that was still lit, fifty yards away.\n\nThis is the story of that evening: why the first flowing wells were so dangerous, what happened on that acre of ground, and the will Henry Rouse dictated in the five hours he had left. Most of it comes from George Dimick, Rouse's clerk, who was a hundred yards away when the well went up.\n\n0:00 Two thousand barrels to two million\n0:15 A lamp\n0:48 The first well\n1:13 The rush\n1:43 What is in the rock\n2:20 April 17, 1861\n4:17 The fire\n5:54 Nineteen\n6:43 Three days\n7:16 Two million barrels\n8:09 The price\n\nNineteen dead is Dimick's count; another early account says fifteen.\n\nSources:\nJ. T. Henry, The Early and Later History of Petroleum (1873)\nDerrick's Hand-Book of Petroleum (1884)\nSchenck & Rann, History of Warren County (1887)\nErnest C. Miller, \"A History of Henry R. Rouse\"\nThe will of Henry R. Rouse, transcript published by the Rouse Estate\nDaniel Yergin, The Prize\nU.S. Energy Information Administration, annual field production of crude oil\nAmerican Oil & Gas Historical Society"
+  }
+}

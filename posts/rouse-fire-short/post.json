@@ -1,0 +1,20 @@
+{
+  "lead_id": "rouse-fire-short",
+  "source": "three_studio/publish/rouse.md",
+  "source_sha": "2303a9092a68cf6f61385b2b85e899806c29451e0a699b40f945b786948c90a3",
+  "publish_at": null,
+  "short": {
+    "file": "three_studio/samples/rouse_fire_15s.mp4",
+    "sha256": "fc5ab029849ab9d49908b60b128fa2fff6294a40b3c2898511f7c8b0bbae11b3"
+  },
+  "short_thumbnail": {
+    "file": "three_studio/publish/rouse_fire_15s_thumb.jpg",
+    "sha256": "00f906abbba57455d5f9b260760c4706373e0607c239f76da7fc4b18f9a8b106"
+  },
+  "youtube": {
+    "made_for_kids": false,
+    "altered_content": false,
+    "short_title": "How 1 Lamp Killed 19 People",
+    "short_description": "April 17, 1861, Oil Creek, Pennsylvania. A new well flows as high as its derrick. Fifty yards away, one boiler is still lit. The full story is on the channel.\n\n#history #oil #1861"
+  }
+}

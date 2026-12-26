@@ -1,0 +1,16 @@
+{
+  "lead_id": "rouse-ch1",
+  "source": "three_studio/publish/rouse.md",
+  "source_sha": "ce61f9bac8ae9b3c1583a8fe431125731e976e259fa4051d17e3a5b98bb72878",
+  "publish_at": null,
+  "short": {
+    "file": "three_studio/samples/rouse_ch1.mp4",
+    "sha256": "4089bcd3b5c15bd8fd4ee4564b7cda3ee9e423d95aeb3f812ab9783508d8a467"
+  },
+  "youtube": {
+    "made_for_kids": false,
+    "altered_content": false,
+    "short_title": "The Invisible Problem With Early Oil",
+    "short_description": "In the 1850s light was bought by the gallon, and the oil seeping out of western Pennsylvania could be made into lamp fuel for fifty cents. Getting it out of the ground was the problem. Part 1 of 5. #history #oil #1859"
+  }
+}
