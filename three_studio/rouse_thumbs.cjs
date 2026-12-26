@@ -1,7 +1,8 @@
 // Thumbnails for the Rouse films, drawn from the films' own 2D scenes (src/rouse_2d.js).   node rouse_thumbs.cjs
 //   publish/rouse_long_land_thumb.jpg  1920 x 1080: the same derrick cut down the middle, flowing on the left, burning on the right
 //   publish/rouse_fire_15s_thumb.jpg   1080 x 1920: the burning well under a three-word headline ("lamp" is the operator's word; the script says boiler)
-// The formats are from reference/thumbnail_formats (2: split reality, 11: caps banner).
+//   publish/rouse_ch2_thumb.jpg        1080 x 1920: chapter 2, the men cheering at the well and an arrow to the boiler behind them
+// The formats are from reference/thumbnail_formats (2: split reality, 11: caps banner, 9: marker arrow).
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -56,10 +57,35 @@ const { chromium } = require('playwright');
     s.restore();
     shade(s, 0, 0, 1080, 900, 0.85);
     text(s, 'ONE LIT', 540, 310, 222, CREAM); text(s, 'LAMP', 540, 590, 296, GOLD);
-    return [long, short].map((c) => c.toDataURL('image/jpeg', 0.92).split(',')[1]);
+    // Chapter 2, 9:16 (format 9, marker arrow): the well coming in and the men cheering, and one arrow to what they are not looking at.
+    const [two, t] = canvas(1080, 1920), SC = 1.15, GROUND = 1640;
+    t.fillStyle = '#2a2440'; t.fillRect(0, 0, 1080, 1920);   // the scene's sky, carried up past where the film's frame ends
+    t.save(); t.translate(160, GROUND); t.scale(SC, SC); t.translate(-192, -1152);
+    draw2d(t, 'celebrate', 2.85, {}, 1080, 1920);
+    t.restore();
+    // The boiler, far off on the rise behind them: shell, stack, and the fire under it.
+    t.save(); t.translate(420, 1600); t.scale(1.5, 1.5);
+    const glow = t.createRadialGradient(0, -10, 0, 0, -10, 130);
+    glow.addColorStop(0, 'rgba(255,140,50,0.75)'); glow.addColorStop(0.35, 'rgba(255,120,40,0.3)'); glow.addColorStop(1, 'rgba(255,120,40,0)');
+    t.fillStyle = glow; t.fillRect(-130, -140, 260, 260);
+    t.fillStyle = '#17131a'; t.fillRect(34, -118, 13, 70);                       // stack
+    t.fillStyle = '#2b2930'; t.beginPath(); t.roundRect(-62, -54, 124, 34, 15); t.fill();   // shell
+    t.fillStyle = '#17131a'; t.fillRect(-50, -22, 100, 24);                       // firebox
+    t.fillStyle = '#ff8a28'; t.fillRect(-20, -17, 40, 15); t.fillStyle = '#ffd86a'; t.fillRect(-11, -12, 22, 10);
+    t.restore();
+    shade(t, 0, 0, 1080, 820, 0.8);
+    text(t, 'STILL', 540, 290, 240, CREAM); text(t, 'LIT', 540, 560, 300, GOLD);
+    // The arrow, drawn by hand: from under the words down between the derrick and the men to the boiler.
+    const arrow = (w, colour) => {
+      t.strokeStyle = colour; t.lineWidth = w; t.lineCap = 'round'; t.lineJoin = 'round';
+      t.beginPath(); t.moveTo(610, 740); t.bezierCurveTo(430, 850, 350, 1120, 400, 1372); t.stroke();
+      t.beginPath(); t.moveTo(318, 1290); t.lineTo(401, 1376); t.lineTo(464, 1272); t.stroke();
+    };
+    arrow(50, INK); arrow(30, '#e8362c');
+    return [long, short, two].map((c) => c.toDataURL('image/jpeg', 0.92).split(',')[1]);
   });
   const dir = path.join(__dirname, 'publish');
   fs.mkdirSync(dir, { recursive: true });
-  ['rouse_long_land_thumb.jpg', 'rouse_fire_15s_thumb.jpg'].forEach((name, i) => { fs.writeFileSync(path.join(dir, name), Buffer.from(out[i], 'base64')); console.log('wrote', path.join(dir, name)); });
+  ['rouse_long_land_thumb.jpg', 'rouse_fire_15s_thumb.jpg', 'rouse_ch2_thumb.jpg'].forEach((name, i) => { fs.writeFileSync(path.join(dir, name), Buffer.from(out[i], 'base64')); console.log('wrote', path.join(dir, name)); });
   await browser.close(); server.close();
 })().catch((e) => { console.error(e); process.exit(1); });

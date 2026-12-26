@@ -58,12 +58,12 @@ April 17, 1861, Oil Creek, Pennsylvania. A new well flows as high as its derrick
 
 ## Chapter shorts (`samples/rouse_ch1.mp4` .. `rouse_ch5.mp4`, 9:16)
 
-The long film in five parts, each a minute or more. No thumbnails drawn: pick a frame.
+The long film in five parts, each a minute or more. Part 2 has a thumbnail, `rouse_ch2_thumb.jpg` (1080 x 1920); for the others, pick a frame.
 
 | Part | File | Length | Title |
 |---|---|---|---|
 | 1 | `rouse_ch1.mp4` | 2:04 | **The Invisible Problem With Early Oil** |
-| 2 | `rouse_ch2.mp4` | 1:56 | **Nobody Was Ready for This Well** |
+| 2 | `rouse_ch2.mp4` | 1:56 | **1 Well, 3,000 Barrels a Day** |
 | 3 | `rouse_ch3.mp4` | 1:37 | **18 Minutes After Striking Oil** |
 | 4 | `rouse_ch4.mp4` | 1:21 | **Five Hours to Dictate a Will** |
 | 5 | `rouse_ch5.mp4` | 1:28 | **When Barrels Cost More Than Oil** |
@@ -72,7 +72,7 @@ Descriptions:
 
 1. In the 1850s light was bought by the gallon, and the oil seeping out of western Pennsylvania could be made into lamp fuel for fifty cents. Getting it out of the ground was the problem. Part 1 of 5. #history #oil #1859
 
-2. April 17, 1861, Oil Creek, Pennsylvania. A well comes in at an estimated 3,000 barrels a day, when the biggest in the valley that week makes twenty. People come running to look. Part 2 of 5. #history #oil #1861
+2. April 17, 1861, Oil Creek, Pennsylvania. A well comes in at an estimated 3,000 barrels a day, when the biggest in the valley that week makes twenty. People come running to look. Fifty yards away, a boiler is still lit. Part 2 of 5. #history #oil #1861
 
 3. The well flows for eighteen or twenty minutes. Then the gas reaches a boiler that is still lit, fifty yards away. Part 3 of 5. #history #oil #1861
 
