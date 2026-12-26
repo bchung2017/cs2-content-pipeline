@@ -17,7 +17,7 @@ DEFAULTS = {
     "profile_dir": str(Path.home() / ".whatitcost-poster-profile"),
     "channel": "chrome",          # browser for the profile: installed Chrome; None = Playwright's own Chromium
     "posts_dir": str(REPO / "posts"),
-    "youtube_channel": None,      # the channel name Studio must show, or the run stops
+    "youtube_channel_id": "UCZ7UcafK2YnvaP4II-3BKbQ",   # Studio must open on this channel, or the run stops
     "push_results": False,
     "poster_url": "http://poster.local:8765",   # dashboard: where the poster is
     "dashboard_port": 8766,

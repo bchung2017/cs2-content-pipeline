@@ -85,7 +85,7 @@ def preflight(post_dir, platform):
     if sha256(brief) != post["brief_sha"]:
         raise Stop("input", "brief changed since post.json was built", step="preflight",
                    expected=post["brief_sha"], found=sha256(brief))
-    for key in ("long", "short", "thumbnail"):
+    for key in ("long", "short", "thumbnail", "short_thumbnail"):
         if key not in post:
             continue
         f = REPO / post[key]["file"]

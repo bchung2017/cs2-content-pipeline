@@ -76,7 +76,8 @@ def run_one(browser, lead_id, platform):
         result = {"status": "stopped", "kind": e.kind, "message": e.message, **e.detail}
         (run_dir / "error.json").write_text(json.dumps(result, indent=2) + "\n")
     if result["status"] == "passed":
-        result = {"status": "scheduled"}   # URLs come from the read-back steps once recorded
+        scheduled = platform == "youtube" and youtube.scheduled(post)
+        result = {"status": "scheduled" if scheduled else "live", "urls": result["captured"]}
     if result.get("kind") != "duplicate":
         queue.write_result(post_dir, platform, {**result, "run": run_id})
     if cfg["push_results"] and result["status"] != "stopped":

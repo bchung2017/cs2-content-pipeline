@@ -50,6 +50,7 @@ fit is an error for the operator, never rewritten.
   "long": {"file": "three_studio/samples/rouse_long_land.mp4", "sha256": "…"},
   "short": {"file": "three_studio/samples/oil_1861_15s.mp4", "sha256": "…"},
   "thumbnail": {"file": "…", "sha256": "…"},
+  "short_thumbnail": {"file": "…", "sha256": "…"},
   "publish_at": "2027-01-07T15:00:00-05:00",
   "youtube": {
     "title": "…", "description": "…  + Sources, appended by code", "tags": ["…"],
@@ -76,16 +77,20 @@ Rules:
 
 ## A run, YouTube
 
+From the recording in `recorded/youtube.py` (Rouse part 2, posted 2026-12-25). Steps in `youtube.py`.
+
 1. `git pull`; pick the due post; check the video and thumbnail hashes against `post.json`.
-2. Open YouTube Studio. If it is not signed in to the expected channel, stop.
-3. Upload the long video. Fill title, description, thumbnail, tags; answer the audience and altered-content questions
-   from `post.json`.
-4. Visibility: Schedule at `publish_at`. Never Public, never "publish now".
-5. The Short: same, with its own title and description, scheduled at its own slot.
-6. Read back: reopen each video's details page and compare every field to `post.json`, character for character.
-7. Write `result.json` (status `scheduled`, video URLs, what was checked), commit and push it.
-8. Pinned comment: a second run after `publish_at` (commenting on a scheduled video is probably not possible before it
-   goes live; unverified). Post the comment, pin it, check it reads as approved, update `result.json` to `live`.
+2. Open Studio. It must land on `/channel/<youtube_channel_id>` (config); any other channel stops the run.
+3. Upload videos; set the file; fill title and description; set the thumbnail (`thumbnail` for the long film,
+   `short_thumbnail` for a Short); "not made for kids"; Next three times.
+4. Public, then Publish: the operator's default is to post at upload. A `publish_at` in the future schedules instead
+   (those selectors aren't recorded yet, so such a run stops at the first one).
+5. Capture the new video's URL from the confirmation.
+6. Read back on the public page: the heading contains the title, the description snippet starts with the description.
+7. Write `result.json` (`live` with the URL), commit and push it if `push_results` is on.
+
+Not recorded yet, so not done: tags ("Show more" was never opened), the altered-content question (a post that sets
+`altered_content: true` stops), scheduling, and the pinned comment.
 
 ## A run, TikTok
 

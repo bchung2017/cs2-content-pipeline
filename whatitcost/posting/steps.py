@@ -22,18 +22,22 @@ class Stop(Exception):
 @dataclass
 class Step:
     name: str                       # e.g. yt.long.title
-    action: str                     # goto | wait | fill | upload | click | check
+    action: str                     # goto | url_has | wait | fill | upload | click | check | capture
     selector: Optional[str] = None  # from SELECTORS; None = not recorded yet
-    value: Any = None               # url, text, file path, or for check: fn(page) -> (ok, found)
+    value: Any = None               # url (or fn(captured) -> url), text, file path, or for check: fn(locator) -> (ok, found)
     expect: str = ""                # what the step is looking for, in words, for the error report
     timeout_ms: int = TIMEOUT_MS
     kind_on_fail: str = "selector"  # readback steps fail as "readback"
     extra: dict = field(default_factory=dict)
 
 
-def do(page, s: Step):
+def do(page, s: Step, captured: dict):
     if s.action == "goto":
-        page.goto(s.value, timeout=s.timeout_ms)
+        page.goto(s.value(captured) if callable(s.value) else s.value, timeout=s.timeout_ms)
+        return
+    if s.action == "url_has":
+        if s.value not in page.url:
+            raise Stop(s.kind_on_fail, "page URL does not match", expect=s.expect, found=page.url)
         return
     if s.selector is None:
         raise Stop("selector", "selector not recorded yet (needs the supervised run)", expect=s.expect)
@@ -48,9 +52,12 @@ def do(page, s: Step):
         loc.first.click(timeout=s.timeout_ms)
     elif s.action == "check":
         loc.first.wait_for(state="visible", timeout=s.timeout_ms)
-        ok, found = s.value(loc.first)
+        ok, found = s.value(loc)
         if not ok:
             raise Stop(s.kind_on_fail, "page does not match post.json", expect=s.expect, found=found)
+    elif s.action == "capture":
+        loc.first.wait_for(state="visible", timeout=s.timeout_ms)
+        captured[s.extra["key"]] = loc.first.get_attribute(s.extra.get("attr", "href"))
     else:
         raise ValueError(s.action)
 
@@ -81,7 +88,7 @@ def run_steps(browser: Browser, steps: list, run_dir: Path, emit: Callable):
     run_dir.mkdir(parents=True, exist_ok=True)
     log = open(run_dir / "run.log", "w")
     t_run = time.monotonic()
-    page, i, s, error = None, 0, None, None
+    page, i, s, error, captured = None, 0, None, None, {}
     try:
         page = browser.page()
         browser.ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
@@ -89,7 +96,7 @@ def run_steps(browser: Browser, steps: list, run_dir: Path, emit: Callable):
             emit({"event": "step", "n": i, "of": len(steps), "name": s.name, "state": "started"})
             t = time.monotonic()
             try:
-                do(page, s)
+                do(page, s, captured)
             except Stop:
                 raise
             except Exception as e:
@@ -123,4 +130,6 @@ def run_steps(browser: Browser, steps: list, run_dir: Path, emit: Callable):
         if page is not None:
             browser.ctx.tracing.stop(path=str(run_dir / "trace.zip"))
         log.close()
-    return {"status": "stopped", **error} if error else {"status": "passed"}
+    if error:
+        return {"status": "stopped", **error, "captured": captured}
+    return {"status": "passed", "captured": captured}
