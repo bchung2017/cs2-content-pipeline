@@ -207,6 +207,16 @@ only for what the API can't do (pinning the comment).
 Also later: TikTok's Content Posting API once audited, and checks on the rendered video before approval (loudness,
 black or frozen frames, captions against facts) from the post-production evaluation pinned earlier.
 
+## Posting one video by hand
+
+```
+.\post.ps1 rouse-ch4
+```
+
+Checks no Chrome holds the poster profile, pulls the repo and only that post's files from LFS, approves the post
+(running it is the approval), posts, commits and pushes `approved` and `result.json` to main. The browser closes on
+success and stays open on a stop. `package mark-posted` pushes its result the same way.
+
 ## Setup
 
 Same repo on both machines. Poster:

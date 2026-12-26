@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import config, queue
+from . import config, gitsync, queue
 
 STUDIO = config.REPO / "three_studio"
 
@@ -189,9 +189,10 @@ def main(argv):
         print(f"approved {args[0]}")
     elif cmd == "mark-posted":
         lead, platform, url = args
-        queue.write_result(Path(cfg["posts_dir"]) / lead, platform,
-                           {"status": "live", "urls": {"by_hand": url}, "run": "by hand"})
+        d = Path(cfg["posts_dir"]) / lead
+        queue.write_result(d, platform, {"status": "live", "urls": {"by_hand": url}, "run": "by hand"})
         print(f"{lead} {platform}: live at {url}")
+        print("pushed to main:", gitsync.commit_and_push([d / "result.json"], f"Posting: {lead} {platform} live (by hand)"))
     elif cmd == "list":
         for r in queue.listing(cfg):
             print(f"{r['lead_id']:<22} {r['platform']:<8} {r['state']}")
